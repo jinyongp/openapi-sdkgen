@@ -78,7 +78,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - id: release
-        uses: releaseway/actions/prepare@b6f17f2ffe2c8fd92bdf6be4729e1e56d151bef3 # v0.8.0
+        uses: releaseway/actions/prepare@9a7e940e474bbe73e870bd07b78d22152a9a3ef1 # v0.8.1
         with:
           mode: resolve
           tag: ${{ inputs.release-ref || inputs.release-tag }}
@@ -100,11 +100,11 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ needs.installer-releases.outputs.commit || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
@@ -149,7 +149,7 @@ jobs:
       - name: Merge installers from the exact public release
         id: latest-installers
         if: needs.installer-releases.outputs.tag != ''
-        uses: releaseway/actions/distribute@b6f17f2ffe2c8fd92bdf6be4729e1e56d151bef3 # v0.8.0
+        uses: releaseway/actions/distribute@9a7e940e474bbe73e870bd07b78d22152a9a3ef1 # v0.8.1
         with:
           tag: ${{ needs.installer-releases.outputs.tag }}
           commit: ${{ needs.installer-releases.outputs.commit }}
@@ -179,7 +179,7 @@ jobs:
       deployments: read
       pages: write
       id-token: write
-    uses: releaseway/actions/.github/workflows/distribute-pages.yml@b6f17f2ffe2c8fd92bdf6be4729e1e56d151bef3 # v0.8.0
+    uses: releaseway/actions/.github/workflows/distribute-pages.yml@9a7e940e474bbe73e870bd07b78d22152a9a3ef1 # v0.8.1
     with:
       config: .github/distribution/installers.yml
       site-artifact-id: ${{ needs.build.outputs.artifact-id }}
