@@ -50,7 +50,7 @@ jobs:
           persist-credentials: false
       - id: existing
         if: github.ref_type == 'tag'
-        uses: releaseway/actions/prepare@b6f17f2ffe2c8fd92bdf6be4729e1e56d151bef3 # v0.8.0
+        uses: releaseway/actions/prepare@9a7e940e474bbe73e870bd07b78d22152a9a3ef1 # v0.8.1
         with:
           mode: resolve
           allow-prerelease: "true"
@@ -61,11 +61,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B .github/scripts/release_ci.py
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: github.event_name == 'push' || inputs.mode == 'release' || inputs.tag != ''
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: github.event_name == 'push' || inputs.mode == 'release' || inputs.tag != ''
         with:
           node-version-file: .node-version
@@ -75,7 +75,7 @@ jobs:
         run: bash scripts/release/check.sh
       - id: release
         if: github.ref_type != 'tag'
-        uses: releaseway/actions/prepare@b6f17f2ffe2c8fd92bdf6be4729e1e56d151bef3 # v0.8.0
+        uses: releaseway/actions/prepare@9a7e940e474bbe73e870bd07b78d22152a9a3ef1 # v0.8.1
         with:
           mode: plan
           prerelease-id: ${{ inputs.prerelease-id }}
@@ -130,7 +130,7 @@ jobs:
           fetch-depth: 0
       - name: Tag the verified source without changing main
         id: release
-        uses: releaseway/actions/prepare@b6f17f2ffe2c8fd92bdf6be4729e1e56d151bef3 # v0.8.0
+        uses: releaseway/actions/prepare@9a7e940e474bbe73e870bd07b78d22152a9a3ef1 # v0.8.1
         with:
           mode: resume
           plan-path: ${{ runner.temp }}/release-plan/release-plan.json
@@ -247,7 +247,7 @@ jobs:
             done
           done
           echo 'build=false' >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: steps.assets.outputs.build == 'true'
         with:
           go-version-file: go.mod
@@ -299,7 +299,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.prepare-release.outputs.commit }}
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Verify the published installer and generate a Go consumer
@@ -369,7 +369,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.prepare-release.outputs.commit }}
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Install and verify the published Homebrew formula
