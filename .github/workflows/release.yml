@@ -166,7 +166,7 @@ jobs:
           fetch-depth: 0
       - name: Publish npm package through Releaseway
         id: npm
-        uses: releaseway/npm-actions@c61fca168e342a622406ef7ee85a27c3a51e8de6 # v0.8.0
+        uses: releaseway/npm-actions@4117aec04c9903e2eca7521e6606c2f659a09a8f # v0.9.1
         with:
           release-tag: ${{ needs.prepare-release.outputs.tag }}
       - name: Preserve npm diagnostics
@@ -191,7 +191,7 @@ jobs:
   publish-homebrew:
     name: Publish Homebrew formula
     needs: [prepare-release, publish-github-release]
-    uses: releaseway/homebrew-actions/.github/workflows/publish.yml@7e351bd4f3ea1aa0070e4d6556bb5130df2401e6 # v0.5.3
+    uses: releaseway/homebrew-actions/.github/workflows/publish.yml@26364d2e652b6cebd651339316efaffb5e0ed24d # v0.6.0
     permissions:
       contents: read
     with:
@@ -266,7 +266,7 @@ jobs:
           (cd dist && sha256sum install.sh install.ps1 >> checksums.txt)
       - name: Publish immutable GitHub Release
         id: publication
-        uses: releaseway/actions@b6f17f2ffe2c8fd92bdf6be4729e1e56d151bef3 # v0.8.0
+        uses: releaseway/actions@9a7e940e474bbe73e870bd07b78d22152a9a3ef1 # v0.8.1
         with:
           tag: ${{ needs.prepare-release.outputs.tag }}
           commit: ${{ needs.prepare-release.outputs.commit }}
