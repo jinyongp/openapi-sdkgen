@@ -172,6 +172,12 @@ func newCLIApplication(runtime generationRuntime, registries cliRegistries) *cli
 				return writeGenerateHelp(registries)
 			},
 		},
+		{
+			Name:    "compat",
+			Summary: "Report SDK changes between two documents",
+			Run:     func(args []string) error { return compatWithRegistries(args, runtime, registries) },
+			Help:    func() error { flags, _, _ := newCompatFlagSet(registries); return writeCompatHelp(flags) },
+		},
 	}
 	application.options = newRootOptions(application)
 	return application

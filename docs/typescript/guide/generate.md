@@ -41,6 +41,9 @@ openapi-sdkgen generate \
   --incremental
 ```
 
+To see which document changes break your code before you regenerate, run
+[`compat`](/typescript/guide/compare).
+
 <!--@include: ../../_shared/en/managed-output.md -->
 
 ## Check generation

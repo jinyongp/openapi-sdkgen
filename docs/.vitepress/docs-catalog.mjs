@@ -61,6 +61,19 @@ export const topics = Object.freeze([
     ]
   },
   {
+    "id": "compare",
+    "suffix": "/guide/compare",
+    "labels": {
+      "en": "Check SDK changes",
+      "ko": "변경 확인"
+    },
+    "group": "guide",
+    "targets": [
+      "typescript",
+      "golang"
+    ]
+  },
+  {
     "id": "remote-inputs",
     "suffix": "/guide/remote-inputs",
     "labels": {

@@ -27,6 +27,9 @@ openapi-sdkgen generate --input ./openapi.json --target golang \
   --output ./internal/api --with server --incremental
 ```
 
+문서 변경으로 깨지는 코드가 있는지 다시 생성하기 전에 확인하려면
+[`compat`](./compare.md)을 실행하세요.
+
 <!--@include: ../../_shared/ko/managed-output.md -->
 
 ## 컴파일 전 검사

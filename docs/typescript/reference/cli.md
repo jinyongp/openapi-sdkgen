@@ -10,6 +10,7 @@ walkthrough, start with [Getting started](/typescript/guide/getting-started) or
 openapi-sdkgen --help
 openapi-sdkgen inspect --help
 openapi-sdkgen generate --help
+openapi-sdkgen compat --help
 openapi-sdkgen --version
 ```
 
@@ -108,6 +109,63 @@ Normal generation also requires `--output`; check mode makes `--output` optional
 
 Choose either `--check` or `--incremental` for a run. `--output` expects a
 directory path; standard output is not a supported generation destination.
+
+## `compat` {#compat}
+
+```text
+openapi-sdkgen compat [options]
+```
+
+Report the changes between two documents that affect code using the generated SDK.
+See [Check for breaking SDK changes](/typescript/guide/compare) for the workflow.
+
+| Option | Meaning |
+| --- | --- |
+| `--baseline <source>` | Document of the SDK in use: JSON/YAML file, `file://` or HTTP(S) URL, or `-` for stdin |
+| `--input <source>` | Document to compare with the baseline; same source types |
+| `--target typescript` | Compare the generated TypeScript declarations |
+| `--config <path>` | Reuse the input, target, selection, and reference settings of a generation TOML file |
+| `--operation <operationId>` | Compare an exact operation ID; repeatable |
+| `--route <METHOD /path>` | Compare an exact method and OpenAPI path template; repeatable |
+| `--acknowledge <id>` | Accept one breaking change by its reported ID; repeatable |
+| `--format text\|json` | Text by default, or versioned JSON |
+| `--schema-extension <path>` | Schema vocabulary manifest; repeatable |
+| `--diagnostics-format human\|json` | Diagnostics on standard error |
+| `--diagnostic-mode fail-fast\|collect` | Diagnostic collection mode |
+
+`--baseline` is always required. `--input` and `--target` are required unless
+the configuration supplies them. Only one of the two sources can be `-`.
+
+The root selection and named clients in a configuration are compared as one
+combined selection. Without a selection, the command compares every API.
+With `--operation` or `--route`, named clients are left out. An ID or route
+must exist in at least one of the documents.
+
+The command accepts the [generation input options](#input-source-options)
+except `--update-ref-lock`. `--input-base` applies to the document read from
+stdin. `--ref-lock` applies to both documents; without it, each local document
+uses its own default lock. Request headers and TLS settings apply to HTTP(S)
+sources; when both documents are remote, they must share one origin.
+
+### JSON result {#compat-json}
+
+| Field | Value |
+| --- | --- |
+| `schemaVersion` | `1` |
+| `target` | `typescript` |
+| `baseline`, `candidate` | `title`, document `version`, and `openapiVersion` of each document |
+| `summary` | `breaking`, `acknowledged`, `warning`, and `compatible` counts |
+| `changes` | Breaking changes first, then warnings and compatible changes |
+| `unusedAcknowledgements` | `--acknowledge` values that match no breaking change |
+
+Each change contains `id`, `class`, `kind`, `path`, `operations`, and
+`acknowledged`. The `id` joins `kind` and `path` with a colon. Each entry in
+`operations` has a `route`, and an `operationId` when the document declares one.
+`baseline` and `candidate` hold the old and new declarations; a side without a
+declaration is omitted.
+
+The exit status is nonzero when a breaking change is not acknowledged, or when
+an input cannot be read or compared. Standard output contains only the report.
 
 ## Project configuration
 

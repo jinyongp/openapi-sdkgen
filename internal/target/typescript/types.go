@@ -776,27 +776,7 @@ func operationOutputTypeForScope(document *ir.Document, operation ir.Operation, 
 			continue
 		}
 		for _, media := range response.Content {
-			if _, hasSchema := media.Raw["schema"]; !hasSchema {
-				// A Media Type Object without a Schema Object still has a body.
-				// Its shape is unconstrained, not absent.
-				result = append(result, "unknown")
-				continue
-			}
-			if media.Schema == false {
-				result = append(result, "never")
-				continue
-			}
-			schema, _ := media.Schema.(map[string]any)
-			if !media.Stream.IsStreaming() && isBinaryMediaForDocument(document, media.ContentType, schema) {
-				result = append(result, "ReadableStream<Uint8Array>")
-				continue
-			}
-			if operation.Envelope == "data" {
-				if dataSchema := envelopeDataSchema(document, schema, make(map[string]bool)); len(dataSchema) > 0 {
-					schema = dataSchema
-				}
-			}
-			valueType, err := schemaTypeForScope(document, schema, projectionOutput, scope)
+			valueType, err := mediaOutputType(document, operation, media, scope)
 			if err != nil {
 				return "", err
 			}
@@ -807,6 +787,28 @@ func operationOutputTypeForScope(document *ir.Document, operation ir.Operation, 
 		return "void", nil
 	}
 	return strings.Join(uniqueStrings(result), " | "), nil
+}
+
+// mediaOutputType returns what one response representation adds to the output.
+func mediaOutputType(document *ir.Document, operation ir.Operation, media ir.MediaType, scope typeRenderScope) (string, error) {
+	if _, hasSchema := media.Raw["schema"]; !hasSchema {
+		// A Media Type Object without a Schema Object still has a body.
+		// Its shape is unconstrained, not absent.
+		return "unknown", nil
+	}
+	if media.Schema == false {
+		return "never", nil
+	}
+	schema, _ := media.Schema.(map[string]any)
+	if !media.Stream.IsStreaming() && isBinaryMediaForDocument(document, media.ContentType, schema) {
+		return "ReadableStream<Uint8Array>", nil
+	}
+	if operation.Envelope == "data" {
+		if dataSchema := envelopeDataSchema(document, schema, make(map[string]bool)); len(dataSchema) > 0 {
+			schema = dataSchema
+		}
+	}
+	return schemaTypeForScope(document, schema, projectionOutput, scope)
 }
 
 func operationRawResponseType(document *ir.Document, operation ir.Operation) (string, error) {
@@ -830,13 +832,25 @@ func operationRawResponseTypeForScope(document *ir.Document, operation ir.Operat
 	if err != nil {
 		return "", err
 	}
+	result, err := rawResponseBranchTypes(document, responses, scope)
+	if err != nil {
+		return "", err
+	}
+	if len(result) == 0 {
+		return "RawResponseFor<" + responseStatusUnion(successfulHTTPStatuses()) + ", string | undefined, unknown>", nil
+	}
+	return strings.Join(uniqueStrings(result), " | "), nil
+}
+
+// rawResponseBranchTypes returns one type for each successful status branch.
+func rawResponseBranchTypes(document *ir.Document, responses []ir.Response, scope typeRenderScope) ([]string, error) {
 	var result []string
 	for _, branch := range responseStatusBranches(responses, true) {
 		response := branch.Response
 		statusType := responseStatusUnion(branch.Statuses)
 		headerType, err := responseHeaderType(document, response.Raw, scope)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if branch.Media == nil {
 			result = append(result, "RawResponseFor<"+statusType+", undefined, void, "+headerType+">")
@@ -857,17 +871,14 @@ func operationRawResponseTypeForScope(document *ir.Document, operation ir.Operat
 				} else {
 					valueType, err = schemaTypeForScope(document, media.Schema, projectionOutput, scope)
 					if err != nil {
-						return "", err
+						return nil, err
 					}
 				}
 			}
 			result = append(result, "RawResponseFor<"+statusType+", "+rawResponseContentType(media.ContentType)+", "+valueType+", "+headerType+">")
 		}
 	}
-	if len(result) == 0 {
-		return "RawResponseFor<" + responseStatusUnion(successfulHTTPStatuses()) + ", string | undefined, unknown>", nil
-	}
-	return strings.Join(uniqueStrings(result), " | "), nil
+	return result, nil
 }
 
 func responseHeaderType(document *ir.Document, response map[string]any, scope typeRenderScope) (string, error) {

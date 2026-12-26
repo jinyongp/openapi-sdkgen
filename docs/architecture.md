@@ -333,6 +333,32 @@ The optional `schema-programs:perf` measurement checks shared programs on a
 bundle calls. Runtime size measurements and their limits are published in the
 [selection cost guide](guide/selection-benchmarks.md#small-api-runtime).
 
+## SDK comparison
+
+`compat` compiles both documents with the same target and selection rules as
+generation, then compares the two prepared source plans. `internal/generator`
+owns the shared change model: classes, kinds, stable IDs, operation matching and
+ordering. Operations match by route, then by operation ID, so a moved or renamed
+operation is compared instead of being reported as unrelated additions and
+removals. It also reports credentials that an operation did not need before,
+because both SDKs refuse such a call at run time.
+
+Each target implements `PlanComparer`, because it decides which declarations
+break callers. The Go target renders the plan's declarations and compares
+exported names, signatures, type identities and the root error helpers. The
+declarations named after a renamed operation are paired by their role. The
+TypeScript target compares the structure of input, output, error, Link and
+stream types, and treats request and response positions separately. It decides
+with its own relation whether a value of one type fits another, so `compat`
+needs no TypeScript installation. A component that takes the place of another
+is compared once for all of its uses.
+
+Both targets read the declarations that emission writes, so a new declaration
+form in a target needs matching comparison support. When a type is replaced as a
+whole, the models that both sides still use are compared too, so that the
+replacement hides no other change. Nothing is written to the output directory.
+The server add-on is not compared.
+
 ## Generated-output publication
 
 The dedicated output subsystem owns publication. Target emission streams

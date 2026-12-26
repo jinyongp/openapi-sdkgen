@@ -124,6 +124,17 @@ Run the same command after changing your OpenAPI document. `--incremental`
 updates generated files and preserves files you added. Use `--check --output`
 in CI to detect stale generated source.
 
+Before updating, use `compat` to see which changes break code using the SDK:
+
+```sh
+openapi-sdkgen compat \
+  --baseline ./openapi-old.yaml \
+  --input ./openapi.yaml \
+  --target typescript
+```
+
+[Check for breaking SDK changes](https://jinyongp.dev/openapi-sdkgen/typescript/guide/compare)
+
 For webhook and callback receivers, add `--with server`. Input can be a local
 JSON/YAML file, an HTTP(S) URL, a `file://` URL or `-` for stdin.
 

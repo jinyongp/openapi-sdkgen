@@ -230,32 +230,29 @@ func appendClientEntries(config generator.GoOptions, files []filePlan, operation
 	return files, nil
 }
 
+// clientErrors selects the error contracts and category names of one client.
+func clientErrors(document *ir.Document, selection *generationSelection, contracts []errorContractPlan, names namePlan) ([]errorContractPlan, namePlan) {
+	codes, categories := goErrorContracts(selection.view(document)), make(map[string]string)
+	var result []errorContractPlan
+	for _, contract := range contracts {
+		if _, present := codes[contract.Code]; !present {
+			continue
+		}
+		result = append(result, contract)
+		if contract.Category != "" {
+			categories[contract.Category] = names.errorCategories[contract.Category]
+		}
+	}
+	names.errorCategories = categories
+	return result, names
+}
+
 func appendClientErrorFiles(config generator.GoOptions, files []filePlan, document *ir.Document, selections clientSelections, contracts []errorContractPlan, names namePlan) []filePlan {
-	filtered := func(selection *generationSelection) []errorContractPlan {
-		codes := goErrorContracts(selection.view(document))
-		var result []errorContractPlan
-		for _, contract := range contracts {
-			if _, present := codes[contract.Code]; present {
-				result = append(result, contract)
-			}
-		}
-		return result
-	}
-	entryNames := func(contracts []errorContractPlan) namePlan {
-		result := names
-		result.errorCategories = make(map[string]string)
-		for _, contract := range contracts {
-			if contract.Category != "" {
-				result.errorCategories[contract.Category] = names.errorCategories[contract.Category]
-			}
-		}
-		return result
-	}
-	root := filtered(selections.Root)
-	files = appendErrorFiles(config, files, root, entryNames(root))
+	root, rootNames := clientErrors(document, selections.Root, contracts, names)
+	files = appendErrorFiles(config, files, root, rootNames)
 	for _, name := range sortedKeys(selections.Named) {
-		contracts := filtered(selections.Named[name])
-		for _, file := range appendErrorFiles(config, nil, contracts, entryNames(contracts)) {
+		contracts, entryNames := clientErrors(document, selections.Named[name], contracts, names)
+		for _, file := range appendErrorFiles(config, nil, contracts, entryNames) {
 			file.Path = "clients/" + name + "/errors.go"
 			file.Package = clientPackageName(name)
 			files = append(files, file)

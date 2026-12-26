@@ -28,6 +28,9 @@ openapi-sdkgen generate --input ./openapi.json --target golang \
   --output ./internal/api --with server --incremental
 ```
 
+To see which document changes break your code before you regenerate, run
+[`compat`](./compare.md).
+
 <!--@include: ../../_shared/en/managed-output.md -->
 
 ## Check before compiling

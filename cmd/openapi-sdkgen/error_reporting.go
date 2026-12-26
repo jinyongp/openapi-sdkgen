@@ -21,7 +21,7 @@ type internalErrorReport struct {
 // reportCLIError is the process boundary: diagnostic reports have already been
 // rendered, while unexpected failures still need an actionable, sanitized cause.
 func reportCLIError(output io.Writer, err error, directory string, environment []string) {
-	if err == nil || errors.Is(err, errReportedDiagnostics) {
+	if err == nil || errors.Is(err, errReportedDiagnostics) || errors.Is(err, errReportedChanges) {
 		return
 	}
 	var internal *internalGenerationError

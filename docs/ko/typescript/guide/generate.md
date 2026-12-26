@@ -42,6 +42,9 @@ openapi-sdkgen generate \
   --incremental
 ```
 
+문서 변경으로 깨지는 코드가 있는지 다시 생성하기 전에 확인하려면
+[`compat`](/ko/typescript/guide/compare)을 실행하세요.
+
 <!--@include: ../../_shared/ko/managed-output.md -->
 
 ## 생성 결과 확인

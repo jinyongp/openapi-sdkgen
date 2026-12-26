@@ -6,6 +6,7 @@ Usage:
 Commands:
   inspect   List and filter API operations
   generate  Generate SDK source
+  compat    Report SDK changes between two documents
 
 Options:
   -h, --help                      Show help

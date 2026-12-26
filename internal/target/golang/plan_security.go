@@ -10,7 +10,10 @@ import (
 	httpplan "openapi-sdkgen/internal/http/plan"
 )
 
-type securityRequirementPlan struct{ ID, Name, Definition string }
+type securityRequirementPlan struct {
+	ID, Name, Definition string
+	Schemes              []string
+}
 
 func prepareOperationSecurity(document *ir.Document, operation ir.Operation) ([]securityRequirementPlan, error) {
 	requirements := operation.Security
@@ -29,8 +32,9 @@ func prepareOperationSecurity(document *ir.Document, operation ir.Operation) ([]
 	ids := httpplan.SecurityRequirementIDs(requirements)
 	used := make(map[string]bool)
 	for index, requirement := range requirements {
-		definitions := make([]string, 0, len(requirement.Schemes))
+		definitions, schemes := make([]string, 0, len(requirement.Schemes)), make([]string, 0, len(requirement.Schemes))
 		for _, requested := range requirement.Schemes {
+			schemes = append(schemes, requested.Name)
 			if requested.ResolutionError != "" {
 				return nil, fmt.Errorf("%s", requested.ResolutionError)
 			}
@@ -78,7 +82,7 @@ func prepareOperationSecurity(document *ir.Document, operation ir.Operation) ([]
 		if err != nil {
 			return nil, err
 		}
-		result = append(result, securityRequirementPlan{ID: id, Name: name, Definition: "{ID:" + strconv.Quote(id) + ",Schemes:[]types.SecuritySchemeDefinition{" + strings.Join(definitions, ",") + "}}"})
+		result = append(result, securityRequirementPlan{ID: id, Name: name, Schemes: schemes, Definition: "{ID:" + strconv.Quote(id) + ",Schemes:[]types.SecuritySchemeDefinition{" + strings.Join(definitions, ",") + "}}"})
 	}
 	return result, nil
 }

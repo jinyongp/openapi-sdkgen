@@ -10,6 +10,7 @@
 openapi-sdkgen --help
 openapi-sdkgen inspect --help
 openapi-sdkgen generate --help
+openapi-sdkgen compat --help
 openapi-sdkgen --version
 ```
 
@@ -116,6 +117,61 @@ Go import 경로는 출력 위치에서 가장 가까운 `go.mod`의 `module` �
 설정 파일의 `[golang].import_path`가 그다음입니다. 둘 다 생략했을 때만 모듈을 찾습니다.
 `go.mod`가 없거나 `--output` 없는 검사라면 경로를 직접 지정해야 합니다.
 빈 값을 명시하면 오류이며, `go.mod`는 변경하지 않습니다.
+
+## `compat` {#compat}
+
+```text
+openapi-sdkgen compat [options]
+```
+
+두 문서 사이에서 생성된 SDK를 쓰는 코드에 영향을 주는 변경을 보고합니다.
+사용 흐름은 [호환되지 않는 SDK 변경 확인하기](../guide/compare.md)를 참고하세요.
+
+| 옵션 | 의미 |
+| --- | --- |
+| `--baseline <source>` | 지금 쓰는 SDK의 문서. JSON/YAML 파일, `file://` 또는 HTTP(S) URL, 표준 입력을 뜻하는 `-` |
+| `--input <source>` | 비교할 새 문서. 지정할 수 있는 형식은 `--baseline`과 같음 |
+| `--target golang` | 생성된 Go 선언 비교 |
+| `--config <path>` | 생성용 TOML 파일의 입력·생성 대상·선택·참조 설정 재사용 |
+| `--operation <operationId>` | 정확한 API 식별자로 비교할 API 지정. 반복 가능 |
+| `--route <METHOD /path>` | 정확한 메서드·OpenAPI 경로로 비교할 API 지정. 반복 가능 |
+| `--acknowledge <id>` | 보고된 ID로 `breaking` 변경 하나를 받아들임. 반복 가능 |
+| `--format text\|json` | 기본 텍스트 또는 버전이 있는 JSON |
+| `--schema-extension <path>` | 스키마 어휘 매니페스트. 반복 가능 |
+| `--diagnostics-format human\|json` | 표준 오류로 출력할 진단 형식 |
+| `--diagnostic-mode fail-fast\|collect` | 진단 수집 방식 |
+
+`--baseline`은 항상 필수입니다. `--input`과 `--target`은 설정 파일에 없을 때
+필수입니다. 표준 입력(`-`)은 두 문서 중 하나에만 쓸 수 있습니다.
+import 경로나 `go.mod`는 필요하지 않습니다.
+
+설정 파일의 최상위 선택과 이름 있는 클라이언트의 선택은 하나로 합쳐 비교합니다. 선택이
+없으면 모든 API를 비교합니다. `--operation`이나 `--route`를 지정하면 이름 있는 클라이언트의
+선택은 쓰지 않습니다. 지정한 ID나 경로는 두 문서 중 적어도 하나에 있어야 합니다.
+
+`--update-ref-lock`을 제외한 [생성 입력 옵션](#input-source-options)을 사용할 수 있습니다.
+`--input-base`는 표준 입력으로 읽은 문서에 적용합니다. `--ref-lock`은 두 문서에 함께
+적용하고, 생략하면 로컬 문서마다 각자의 기본 잠금 파일을 씁니다. 요청 헤더와 TLS 설정은
+HTTP(S) 문서에만 적용하며, 두 문서가 모두 원격이면 출처(origin)가 같아야 합니다.
+
+### JSON 결과 {#compat-json}
+
+| 필드 | 값 |
+| --- | --- |
+| `schemaVersion` | `1` |
+| `target` | `golang` |
+| `baseline`, `candidate` | 각 문서의 `title`, `version`, `openapiVersion` |
+| `summary` | `breaking`, `acknowledged`, `warning`, `compatible` 개수 |
+| `changes` | `breaking`, `warning`, `compatible` 순으로 정렬된 변경 |
+| `unusedAcknowledgements` | 해당하는 `breaking` 변경이 없는 `--acknowledge` 값 |
+
+각 변경에는 `id`, `class`, `kind`, `path`, `operations`, `acknowledged`가 들어갑니다.
+`id`는 `kind`와 `path`를 콜론으로 이은 값입니다. `operations`의 각 항목에는 `route`가 있고,
+문서에 선언되어 있으면 `operationId`도 있습니다. `baseline`과 `candidate`에는 이전 선언과
+새 선언이 들어가며, 선언이 없는 쪽은 생략합니다.
+
+받아들이지 않은 `breaking` 변경이 있거나 문서를 읽고 비교할 수 없으면 0이 아닌 종료 코드를
+반환합니다. 표준 출력에는 보고서만 출력합니다.
 
 <span id="project-configuration"></span>
 
