@@ -575,7 +575,8 @@ reader와 표준 `compress/zlib`·`compress/flate`로 해제한다. br은
 Item은 직전 Next가 true인 동안만 유효하며 다음 Next와 동시에 읽지 않는다.
 Response는 반복·동시 호출할 수 있고 같은 metadata 또는 시작 오류를 반환한다.
 Close는 어느 goroutine에서든 호출할 수 있는 멱등 해제다. 시작 전 Close는 통신하지
-않고, 진행 중 읽기를 취소한다. 명시적 Close 자체는 Err를 만들지 않으며 이미 발생한
+않고, 진행 중 읽기를 취소한다. 여는 중인 source가 있으면 열기가 끝날 때까지 기다려
+닫고 그 정리 오류를 반환한다. 명시적 Close 자체는 Err를 만들지 않으며 이미 발생한
 오류는 보존한다. 닫힌 핸들의 Next는 false다. 헤더 전에 닫혔다면 Response는
 `REQUEST_ABORTED`와 닫힘 원인을 반환한다. 외부 context 취소·timeout은 Err에 남는다.
 읽기 중 Close로 발생한 취소와 외부 취소를 원인으로 구분한다.

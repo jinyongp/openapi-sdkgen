@@ -24,6 +24,8 @@ type Stream[T any] struct{
     response *http.Response
     item T
     failure,startFailure error
+    starting chan struct{}
+    startingError error
     closed bool
 }
 func NewStream[T any](ctx context.Context,start func(context.Context)(Source[T],*http.Response,error),mapFailure ...func(error,*http.Response)error)*Stream[T]{
@@ -35,17 +37,23 @@ func NewStream[T any](ctx context.Context,start func(context.Context)(Source[T],
 }
 func(stream *Stream[T])ensureStarted(){
     stream.startOnce.Do(func(){
-        stream.mu.Lock();closed:=stream.closed;stream.mu.Unlock()
+        starting:=make(chan struct{})
+        stream.mu.Lock();closed:=stream.closed;if !closed{stream.starting=starting};stream.mu.Unlock()
         if closed{return}
         var source Source[T];var response *http.Response;var err error
         if err=stream.ctx.Err();err==nil{
             if stream.start==nil{err=&SDKError{Code:OperationNotPrepared,Message:"stream is not initialized"}}else{source,response,err=stream.start(stream.ctx)}
         }
         if err==nil&&nilInterface(source){err=&SDKError{Code:ResponseDecodeFailed,Message:"stream decoder returned a nil source"}}
-        stream.mu.Lock()
-        if stream.closed{stream.mu.Unlock();if !nilInterface(source){source.Close()};return}
-        stream.response=response;stream.startFailure=err
-        if !nilInterface(source){stream.source=ownStreamSource(source,nil)};stream.mu.Unlock()
+        stream.mu.Lock();closed=stream.closed
+        if !closed{
+            stream.response=response;stream.startFailure=err
+            if !nilInterface(source){stream.source=ownStreamSource(source,nil)}
+        }
+        stream.mu.Unlock()
+        if closed&&!nilInterface(source){stream.startingError=source.Close()}
+        close(starting)
+        if closed{return}
         if err!=nil{closeError:=stream.finish(err);stream.mu.Lock();stream.startFailure=errors.Join(err,closeError);stream.mu.Unlock()}
     })
 }
@@ -72,16 +80,25 @@ func(stream *Stream[T])mapped(cause error,response *http.Response)error{if cause
 func(stream *Stream[T])finish(cause error)error{
     stream.mu.Lock()
     if stream.closed{stream.mu.Unlock();return nil}
-    stream.closed=true;stream.failure=cause;source:=stream.source;stream.mu.Unlock()
-    stream.cancel()
-    var err error;if !nilInterface(source){err=source.Close()}
+    stream.closed=true;stream.failure=cause;stream.mu.Unlock()
+    err:=stream.release()
     if cause!=nil||err!=nil{stream.mu.Lock();stream.failure=errors.Join(cause,err);stream.mu.Unlock()}
     return err
 }
+// release waits for a start in progress. A source that arrives after the
+// stream closed is closed by that start, which reports its error here.
+func(stream *Stream[T])release()error{
+    stream.cancel()
+    stream.mu.Lock();source,starting:=stream.source,stream.starting;stream.mu.Unlock()
+    if starting!=nil{<-starting}
+    if !nilInterface(source){return source.Close()}
+    return stream.startingError
+}
+// Close waits until the source is released, including one that is still
+// starting. Do not call it from the functions that open the stream.
 func(stream *Stream[T])Close()error{
     if stream.stop!=nil{stream.stop()}
-    stream.mu.Lock();already,source:=stream.closed,stream.source;stream.mu.Unlock();if already{if !nilInterface(source){return source.Close()};return nil}
     // Explicit close does not turn its own cancellation into an iteration error.
-    stream.mu.Lock();if stream.closed{source=stream.source;stream.mu.Unlock();if !nilInterface(source){return source.Close()};return nil};stream.closed=true;source=stream.source;stream.mu.Unlock()
-    stream.cancel();if !nilInterface(source){return source.Close()};return nil
+    stream.mu.Lock();stream.closed=true;stream.mu.Unlock()
+    return stream.release()
 }

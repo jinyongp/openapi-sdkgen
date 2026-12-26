@@ -105,6 +105,23 @@ func TestMultipartCloseCancelsPartOpen(t *testing.T){
  result:=make(chan error,1);go func(){_,err:=io.Copy(io.Discard,reader);result<-err}();select{case <-source.opened:case <-time.After(5*time.Second):t.Fatal("part Open not reached")};if err:=reader.Close();err!=nil{t.Fatal(err)}
  select{case err:=<-result:if err==nil{t.Fatal("Close ignored")};case <-time.After(5*time.Second):t.Fatal("Close did not cancel Open")};if source.canceled.Load()!=1{t.Fatal("part Open context not canceled")}
 }
+type lateOpenSource struct{opened,release chan struct{};closed atomic.Bool;failure error}
+func(*lateOpenSource)Metadata()types.BinaryMetadata{return types.BinaryMetadata{}}
+func(source *lateOpenSource)Open(ctx context.Context)(io.ReadCloser,error){close(source.opened);<-ctx.Done();<-source.release;return &lateOpenReader{source:source},nil}
+type lateOpenReader struct{source *lateOpenSource}
+func(*lateOpenReader)Read([]byte)(int,error){return 0,io.EOF}
+func(reader *lateOpenReader)Close()error{reader.source.closed.Store(true);return reader.source.failure}
+func TestMultipartCloseWaitsForPartOpen(t *testing.T){
+ for _,external:=range []bool{false,true}{
+  source:=&lateOpenSource{opened:make(chan struct{}),release:make(chan struct{}),failure:errors.New("cleanup failed")};ctx,cancel:=context.WithCancel(context.Background())
+  binary,err:=EncodeMultipart("multipart/mixed",[]MultipartPart{ {Body:types.BinaryFromSource(source)} });if err!=nil{t.Fatal(err)};reader,err:=binary.Open(ctx);if err!=nil{t.Fatal(err)}
+  reading:=make(chan error,1);go func(){_,err:=io.Copy(io.Discard,reader);reading<-err}();select{case <-source.opened:case <-time.After(5*time.Second):t.Fatal("part Open not reached")}
+  if external{cancel()}
+  closing:=make(chan error,1);go func(){closing<-reader.Close()}();select{case err:=<-closing:close(source.release);t.Fatal("Close returned while the part was opening",err);case <-time.After(50*time.Millisecond):}
+  close(source.release);select{case err:=<-closing:if !source.closed.Load()||!errors.Is(err,source.failure){t.Fatal("Close lost the late part",source.closed.Load(),err)};case <-time.After(5*time.Second):t.Fatal("Close did not complete")}
+  select{case err:=<-reading:if !errors.Is(err,source.failure){t.Fatal("Read lost the cleanup error",err)};case <-time.After(5*time.Second):t.Fatal("read did not finish")};if err:=reader.Close();!errors.Is(err,source.failure){t.Fatal("repeated Close",err)};cancel()
+ }
+}
 type slowClosePart struct{reading,started,release chan struct{};closes atomic.Int32}
 func(*slowClosePart)Metadata()types.BinaryMetadata{return types.BinaryMetadata{}}
 func(source *slowClosePart)Open(context.Context)(io.ReadCloser,error){return &slowCloseReader{source:source},nil}

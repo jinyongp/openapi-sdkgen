@@ -64,6 +64,17 @@ func TestExternalCancellationAndStartFailure(t *testing.T){
  sentinel:=errors.New("start failed");failed:=types.NewStream(context.Background(),func(context.Context)(types.Source[int],*http.Response,error){return nil,&http.Response{StatusCode:500},sentinel});response,err:=failed.Response();if response==nil||!errors.Is(err,sentinel)||failed.Next(){t.Fatal("start cause",response,err)}
  nilSource:=types.NewStream(context.Background(),func(context.Context)(types.Source[int],*http.Response,error){var source *handleSource;return source,nil,nil});if nilSource.Next()||nilSource.Err()==nil{t.Fatal("typed nil accepted")}
 }
+func TestCloseWaitsForStart(t *testing.T){
+ for _,external:=range []bool{false,true}{
+  ctx,cancel:=context.WithCancel(context.Background());entered,release:=make(chan struct{}),make(chan struct{});source:=&handleSource{closeFailure:errors.New("cleanup failed")}
+  stream:=types.NewStream(ctx,func(ctx context.Context)(types.Source[int],*http.Response,error){source.ctx=ctx;close(entered);<-ctx.Done();<-release;return source,&http.Response{StatusCode:200},nil})
+  done:=make(chan bool,1);go func(){done<-stream.Next()}();waitEntered(t,entered);if external{cancel()}
+  closing:=make(chan error,1);go func(){closing<-stream.Close()}();select{case err:=<-closing:close(release);t.Fatal("Close returned while the stream was starting",err);case <-time.After(50*time.Millisecond):}
+  close(release);select{case err:=<-closing:if source.closes.Load()!=1||!errors.Is(err,source.closeFailure){t.Fatal("Close lost the late source",source.closes.Load(),err)};case <-time.After(3*time.Second):t.Fatal("Close did not complete")}
+  select{case value:=<-done:if value{t.Fatal("closed Next produced an item")};case <-time.After(3*time.Second):t.Fatal("Next did not finish")}
+  if err:=stream.Close();!errors.Is(err,source.closeFailure)||source.closes.Load()!=1{t.Fatal("repeated Close",err,source.closes.Load())};if !external&&stream.Err()!=nil{t.Fatal("explicit close created an error",stream.Err())};cancel()
+ }
+}
 func TestStartFailureCancelsBeforeCloseAndPreservesCleanupCause(t *testing.T){
  startError,closeError:=errors.New("start failed"),errors.New("cleanup failed");source:=&handleSource{requireCancel:true,closeFailure:closeError}
  stream:=types.NewStream(context.Background(),func(ctx context.Context)(types.Source[int],*http.Response,error){source.ctx=ctx;return source,&http.Response{StatusCode:500},startError})

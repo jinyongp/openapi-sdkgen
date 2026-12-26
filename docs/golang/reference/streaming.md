@@ -43,7 +43,9 @@ validated JSON-shaped values, buffered bytes and native file slots.
 `Stream[T]` is lazy: `Next()` or `Response()` starts the exchange. `Response()` reads headers without
 consuming an item. Only one `Next` may run at a time. After `Next()` returns false, inspect `Err()`.
 `Close()` interrupts execution and closes owned sources; explicit close itself is not an iteration error.
-Context cancellation remains observable. Backpressure follows pull demand; no background item queue is promised.
+It waits for a source that is still opening, closes it, and returns the source's close error. A source that
+ignores cancellation of its context therefore delays `Close()`. Do not call `Close()` from the code that
+opens the same stream. Context cancellation remains observable. Backpressure follows pull demand; no background item queue is promised.
 
 SSE, NDJSON, JSON sequence and declared incremental media follow the operation contract.
 A frame limit does not bound total bytes or buffers in your HTTP transport. Typed errors preserve execution context.

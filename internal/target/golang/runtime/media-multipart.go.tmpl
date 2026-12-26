@@ -57,17 +57,21 @@ type multipartReader struct{
     valuesOnce sync.Once
     valuesError error
     active io.ReadCloser
+    opening chan struct{}
+    openingError error
     mu sync.Mutex
     closeOnce sync.Once
     closed bool
     failure error
     stop func()bool
 }
+// closeWith waits for a part that is still opening. Read then owns the reader
+// that arrives late and closes it before the wait ends.
 func(reader *multipartReader)closeWith(cause error)error{
     reader.closeOnce.Do(func(){
-        reader.mu.Lock();reader.closed=true;active:=reader.active;reader.active=nil;reader.failure=cause;reader.mu.Unlock()
+        reader.mu.Lock();reader.closed=true;active,opening:=reader.active,reader.opening;reader.active=nil;reader.failure=cause;reader.mu.Unlock()
         reader.cancel()
-        var err error;if active!=nil{err=active.Close()};err=errors.Join(err,reader.releaseValues())
+        var err error;if active!=nil{err=active.Close()};if opening!=nil{<-opening;err=reader.openingError};err=errors.Join(err,reader.releaseValues())
         reader.mu.Lock();reader.failure=errors.Join(reader.failure,err);reader.mu.Unlock()
     })
     reader.mu.Lock();result:=reader.failure;reader.mu.Unlock();return result
@@ -97,10 +101,25 @@ func(reader *multipartReader)Read(buffer []byte)(int,error){
             if !present{if err:=reader.releaseValues();err!=nil{return 0,reader.closeWith(err)};closing:=reader.source.closing;if reader.next!=nil&&reader.index!=0{closing="\r\n"+closing};reader.frame=strings.NewReader(closing);reader.finished=true;continue}
             reader.current=part;reader.frame=strings.NewReader(part.frame);reader.partReady=true;continue
         }
-        part:=reader.current
-        opened,err:=part.body.Open(reader.ctx);if err!=nil{return 0,reader.closeWith(err)}
-        reader.mu.Lock();if reader.closed{failure:=reader.failure;reader.mu.Unlock();return 0,errors.Join(failure,opened.Close(),io.ErrClosedPipe)};reader.active=opened;reader.mu.Unlock()
+        if err:=reader.openPart();err!=nil{return 0,err}
     }
+}
+func(reader *multipartReader)openPart()error{
+    opening:=make(chan struct{})
+    reader.mu.Lock();if reader.closed{failure:=reader.failure;reader.mu.Unlock();return errors.Join(failure,io.ErrClosedPipe)};reader.opening=opening;reader.mu.Unlock()
+    opened,err:=reader.current.body.Open(reader.ctx)
+    reader.mu.Lock();reader.opening=nil;closed,failure:=reader.closed,reader.failure;if err==nil&&!closed{reader.active=opened};reader.mu.Unlock()
+    if closed{if err==nil{err=opened.Close()};reader.openingError=withoutCancellation(err);failure=errors.Join(failure,reader.openingError,io.ErrClosedPipe)}
+    close(opening)
+    if closed{return failure}
+    if err!=nil{return reader.closeWith(err)}
+    return nil
+}
+// withoutCancellation keeps the errors that closing the reader did not cause.
+func withoutCancellation(err error)error{
+    if joined,ok:=err.(interface{Unwrap()[]error});ok{var kept error;for _,item:=range joined.Unwrap(){kept=errors.Join(kept,withoutCancellation(item))};return kept}
+    if errors.Is(err,context.Canceled){return nil}
+    return err
 }
 func nonEOF(err error)error{if err==io.EOF{return nil};return err}
 
