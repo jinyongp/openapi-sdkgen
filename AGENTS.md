@@ -22,7 +22,7 @@ devtools run check:dev
 devtools run sdk:generate INPUT OUTPUT [TARGET]
 devtools run check:generate INPUT [TARGET] [-- GENERATOR_OPTIONS...]
 devtools run typescript:verify
-devtools run compilers:verify [all|5.7.3|5.9.3|6.0.3|7.0.2]
+devtools run compilers:verify [all|5.7.3|5.9.3|6.0.3|7.1.2]
 devtools run coverage:dev
 devtools run typescript:verify coverage
 ```

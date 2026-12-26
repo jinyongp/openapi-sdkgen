@@ -382,7 +382,7 @@ release workflows.
 
 `devtools run ci:dev` runs the ordinary pull-request suites locally. GitHub CI runs
 Go, TypeScript runtime, verification tools, and each pinned consumer compiler
-version (5.7.3, 5.9.3, 6.0.3, 7.0.2) independently. The `Validate source` job
+version (5.7.3, 5.9.3, 6.0.3, 7.1.2) independently. The `Validate source` job
 requires every suite to pass. CI prepares tools and directly invokes the same
 scripts; it does not install devtools. Suites avoid repeated preparation and
 full cross-product compiler checks. Coverage reports remain opt-in without

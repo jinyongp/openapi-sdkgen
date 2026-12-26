@@ -24,7 +24,7 @@ Todo 타입 예제에는 [확장 Todo 명세](/examples/todo-types.json)를 사�
 `DOM.Iterable` 라이브러리가 필요합니다. 애플리케이션의 기존 TypeScript
 컴파일러와 번들러로 함께 빌드합니다.
 
-아래 설정은 TypeScript **5.7.3, 5.9.3, 6.0.3, 7.0.2**로 확인했습니다.
+아래 설정은 TypeScript **5.7.3, 5.9.3, 6.0.3, 7.1.2**로 확인했습니다.
 
 생성된 SDK는 아래 모듈 설정에서 `strict`와 `isolatedDeclarations`를 각각
 켜거나 끌 수 있습니다.

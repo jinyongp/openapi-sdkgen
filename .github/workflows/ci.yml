@@ -116,7 +116,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ["5.7.3", "5.9.3", "6.0.3", "7.0.2"]
+        version: ["5.7.3", "5.9.3", "6.0.3", "7.1.2"]
         group: [consumers, declarations]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

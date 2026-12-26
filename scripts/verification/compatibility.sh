@@ -3,12 +3,12 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/scripts/lib/commands
 set -- "${SCRIPT_ARGS[@]}"
 cd "$ROOT"
 if [[ "${1:-}" == --help ]]; then
-  echo 'compatibility.sh [all|5.7.3|5.9.3|6.0.3|7.0.2] [all|consumers|declarations]: checks representative SDK consumer compatibility; writes disposable SDKs' >&2
+  echo 'compatibility.sh [all|5.7.3|5.9.3|6.0.3|7.1.2] [all|consumers|declarations]: checks representative SDK consumer compatibility; writes disposable SDKs' >&2
   exit 0
 fi
-versions=(5.7.3 5.9.3 6.0.3 7.0.2)
+versions=(5.7.3 5.9.3 6.0.3 7.1.2)
 if [[ "${1:-all}" != all ]]; then
-  case "$1" in 5.7.3|5.9.3|6.0.3|7.0.2) versions=("$1");; *) script_error "unsupported compiler version: $1"; exit 2;; esac
+  case "$1" in 5.7.3|5.9.3|6.0.3|7.1.2) versions=("$1");; *) script_error "unsupported compiler version: $1"; exit 2;; esac
 fi
 group="${2:-all}"
 case "$group" in all|consumers|declarations) ;; *) script_error "unsupported compiler group: $group"; exit 2;; esac
@@ -27,7 +27,7 @@ export SDKGEN_GENERATE_CHECK_ACQUIRE_BIN="$temporary/snapshot"
 export SDKGEN_GENERATE_CHECK_TSC_BIN="$temporary/compiler"
 check_sdk() { bash "$ROOT/scripts/generate/check.sh" "$@"; }
 for version in "${versions[@]}"; do
-  case "$version" in 5.7.3) package=typescript-5-7;; 5.9.3) package=typescript-5-9;; 6.0.3) package=typescript-6;; 7.0.2) package=typescript;; esac
+  case "$version" in 5.7.3) package=typescript-5-7;; 5.9.3) package=typescript-5-9;; 6.0.3) package=typescript-6;; 7.1.2) package=typescript;; esac
   export SDKGEN_COMPAT_TSC_PATH="$TYPESCRIPT_ROOT/node_modules/$package/lib/tsc.js"
   if [[ "$group" != declarations ]]; then
   for typecheck in false true; do

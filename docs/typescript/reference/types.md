@@ -22,7 +22,7 @@ Generated client and server source requires **TypeScript 5.7.3 or later** with
 existing TypeScript compiler and bundler.
 
 The matrix below was verified with TypeScript
-**5.7.3, 5.9.3, 6.0.3, and 7.0.2**.
+**5.7.3, 5.9.3, 6.0.3, and 7.1.2**.
 
 The generated SDK supports these module configurations with `strict`
 enabled or disabled, and with or without `isolatedDeclarations`:
