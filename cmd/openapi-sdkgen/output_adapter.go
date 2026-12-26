@@ -45,16 +45,8 @@ func writeArtifactsIncrementalForGeneration(path string, artifacts []generator.A
 	return sdkoutput.PublishArtifacts(path, artifacts, true, generation)
 }
 
-func streamArtifacts(target generator.Target, plan generator.Plan, path string) error {
-	return streamArtifactsWithMode(target, plan, path, false, nil)
-}
-
 func streamArtifactsForGeneration(target generator.Target, plan generator.Plan, path string, generation *artifactGeneration) error {
 	return streamArtifactsWithMode(target, plan, path, false, generation)
-}
-
-func streamArtifactsIncremental(target generator.Target, plan generator.Plan, path string) error {
-	return streamArtifactsWithMode(target, plan, path, true, nil)
 }
 
 func streamArtifactsIncrementalForGeneration(target generator.Target, plan generator.Plan, path string, generation *artifactGeneration) error {

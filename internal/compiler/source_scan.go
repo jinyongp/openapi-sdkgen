@@ -100,14 +100,6 @@ func scanLocalReferenceDocumentsValue(source inputSource, value any, collector *
 	return scanLocalReferenceValue(value, source.fileBase, root, visited, collector, cache, session, openapiwalk.ObjectOpenAPI, mode)
 }
 
-func scanLocalReferences(data []byte, directory, root string, visited map[string]bool, collector *diagnostic.Collector) error {
-	var value any
-	if err := yaml.Unmarshal(data, &value); err != nil {
-		return nil
-	}
-	return scanLocalReferenceValue(value, directory, root, visited, collector, nil, nil, openapiwalk.ObjectOpenAPI, diagnostic.ModeCollect)
-}
-
 func scanLocalReferenceValue(value any, directory, root string, visited map[string]bool, collector *diagnostic.Collector, cache *decodedSourceCache, session *compatibilitySession, rootContext openapiwalk.ObjectContext, mode diagnostic.Mode) error {
 	var references []externalReferenceOccurrence
 	collectExternalReferenceOccurrencesAtRoot(value, nil, rootContext, &references)
@@ -192,10 +184,6 @@ func hasExternalReference(value any, path []string) bool {
 		}
 	}
 	return false
-}
-
-func collectExternalReferenceOccurrences(value any, path []string, result *[]externalReferenceOccurrence) {
-	collectExternalReferenceOccurrencesAtRoot(value, path, openapiwalk.ObjectOpenAPI, result)
 }
 
 func collectExternalReferenceOccurrencesAtRoot(value any, path []string, root openapiwalk.ObjectContext, result *[]externalReferenceOccurrence) {

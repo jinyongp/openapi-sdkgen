@@ -23,10 +23,6 @@ func emitSchemaProjectionJSDoc(output *bytes.Buffer, summary string, deprecated 
 	writeJSDoc(output, "", jsDocBlock, summary, "@deprecated This OpenAPI schema is deprecated.")
 }
 
-func emitSchemaArtifactsTo(document *ir.Document, plan *semanticModulePlan, write func(Artifact) error) ([]byte, error) {
-	return emitSchemaArtifactsWithRegistriesTo(document, plan, plan, plan, write)
-}
-
 func emitSchemaArtifactsWithRegistriesTo(document *ir.Document, plan, index, registry *semanticModulePlan, write func(Artifact) error) ([]byte, error) {
 	if plan == nil {
 		return nil, fmt.Errorf("internal TypeScript target: prepared plan has no semantic modules")
@@ -177,14 +173,13 @@ func renderSchemaProjections(document *ir.Document, plan *semanticModulePlan, sc
 			}
 			return "Output"
 		}
-		path, exists := plan.schemaByName[name]
-		if !exists {
+		if _, exists := plan.schemaByName[name]; !exists {
 			if referenceErr == nil {
 				referenceErr = fmt.Errorf("component reference %q has no schema owner", name)
 			}
 			return "unknown"
 		}
-		path = plan.schemaProjectionPath(name, direction)
+		path := plan.schemaProjectionPath(name, direction)
 		exportName := "Output"
 		if direction == projectionInput {
 			exportName = "Input"

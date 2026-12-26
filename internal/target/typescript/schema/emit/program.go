@@ -534,15 +534,6 @@ func (writer *programWriter) transformation(node *plan.Node) {
 	}
 }
 
-func hasNodes(nodes []*plan.Node, names ...string) bool {
-	for _, node := range nodes {
-		if has(node, names...) {
-			return true
-		}
-	}
-	return false
-}
-
 func schemaChild(node *plan.Node, name string) bool { _, ok := node.Get(name).(plan.Child); return ok }
 
 func referenceOnly(node *plan.Node) bool { return len(node.Fields) == 1 && has(node, "reference") }

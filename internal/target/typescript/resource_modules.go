@@ -373,11 +373,10 @@ func localizeResourceParameterSchemaReferences(source string, plan *semanticModu
 			search = nameEnd + 1
 			continue
 		}
-		path, exists := plan.schemaByName[name]
-		if !exists {
+		if _, exists := plan.schemaByName[name]; !exists {
 			return "", lookups, fmt.Errorf("component reference %q has no schema owner", name)
 		}
-		path = plan.schemaProjectionPath(name, projectionInput)
+		path := plan.schemaProjectionPath(name, projectionInput)
 		specifier, err := plan.relativeModuleSpecifier(artifact, path)
 		if err != nil {
 			return "", lookups, err

@@ -8,37 +8,17 @@ import (
 	"openapi-sdkgen/internal/compiler/ir"
 )
 
-// validateSchemaSupport makes the target's JSON Schema boundary explicit.
-// A static TypeScript declaration can represent structural schemas, literals,
-// composition, nullability, and metadata. Keywords whose validation or
-// reference semantics are not implemented must fail at generation time rather
-// than being erased while traversing raw OpenAPI maps.
-func validateSchemaSupport(document *ir.Document) error {
-	return validateSchemaSupportForTarget(document, "TypeScript")
-}
-
-func validateServerInboundSchemaSupport(document *ir.Document) error {
-	unsupported := unsupportedServerInboundSchemas(document)
-	if len(unsupported) == 0 {
-		return nil
-	}
-	return fmt.Errorf("TypeScript server add-on does not yet implement these OpenAPI Schema Object features:\n- %s", strings.Join(unsupported, "\n- "))
-}
-
-func validateSchemaSupportForTarget(document *ir.Document, target string) error {
-	unsupported := unsupportedSchemasForTarget(document)
-	if len(unsupported) == 0 {
-		return nil
-	}
-	return fmt.Errorf("%s target does not yet implement these OpenAPI Schema Object features:\n- %s", target, strings.Join(unsupported, "\n- "))
-}
-
 func unsupportedServerInboundSchemas(document *ir.Document) []string {
 	unsupported := unsupportedSchemasInOpenAPIValue(document.Raw["webhooks"], openAPIPointer("webhooks"))
 	sort.Strings(unsupported)
 	return deduplicateSortedStrings(unsupported)
 }
 
+// unsupportedSchemasForTarget makes the target's JSON Schema boundary explicit.
+// A static TypeScript declaration can represent structural schemas, literals,
+// composition, nullability, and metadata. Keywords whose validation or
+// reference semantics are not implemented must fail at generation time rather
+// than being erased while traversing raw OpenAPI maps.
 func unsupportedSchemasForTarget(document *ir.Document) []string {
 	var unsupported []string
 	for _, name := range sortedSchemaNames(document.ComponentSchemas) {
@@ -189,14 +169,6 @@ func hasUnsupportedRequiredVocabulary(value any) bool {
 		}
 	}
 	return false
-}
-
-var schemaReferenceMetadataKeywords = map[string]bool{
-	"title": true, "description": true, "default": true, "example": true,
-	"examples": true, "deprecated": true, "externalDocs": true, "format": true,
-	// These are evaluated by the enclosing object-property projection before
-	// schemaType resolves the referenced component.
-	"readOnly": true, "writeOnly": true,
 }
 
 func unsupportedSchemaChildren(key string, value any, path string) []string {

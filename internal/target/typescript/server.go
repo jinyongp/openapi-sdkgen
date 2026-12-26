@@ -56,18 +56,6 @@ type callbackDefinition struct {
 	usesWireProperties bool
 }
 
-func emitServerArtifacts(document *ir.Document) ([]Artifact, error) {
-	webhooks, err := collectWebhooks(document)
-	if err != nil {
-		return nil, err
-	}
-	callbacks, err := collectCallbacks(document)
-	if err != nil {
-		return nil, err
-	}
-	return emitPreparedServerArtifacts(document, webhooks, callbacks)
-}
-
 func emitPreparedServerArtifacts(document *ir.Document, webhooks []webhookDefinition, callbacks []callbackDefinition, compositions ...map[string][]byte) ([]Artifact, error) {
 	var composition map[string][]byte
 	if len(compositions) > 0 {
@@ -108,10 +96,6 @@ func emitPreparedServerArtifactsWithTemplates(document *ir.Document, webhooks []
 	return artifacts, nil
 }
 
-func emittedServerRuntimeSource() []byte {
-	return rewriteServerRuntimeImports(serverRuntimeTemplate)
-}
-
 func rewriteServerRuntimeImports(source []byte) []byte {
 	source = bytes.ReplaceAll(source, []byte(`"../`), []byte(`"../internal/runtime/`))
 	return bytes.ReplaceAll(source, []byte(`'../`), []byte(`'../internal/runtime/`))
@@ -150,14 +134,6 @@ func collectCallbacksDiagnostics(document *ir.Document, omitted map[string]bool,
 	}
 	sort.Slice(result, func(i, j int) bool { return callbackIdentity(result[i]) < callbackIdentity(result[j]) })
 	return result, failures
-}
-
-func collectCallbackMap(document *ir.Document, values map[string]any, path, sourceRouteKey, sourceOperationID, componentName string) ([]callbackDefinition, error) {
-	result, failures := collectCallbackMapDiagnostics(document, values, path, sourceRouteKey, sourceOperationID, componentName)
-	if len(failures) != 0 {
-		return nil, failures[0]
-	}
-	return result, nil
 }
 
 func collectCallbackMapDiagnostics(document *ir.Document, values map[string]any, path, sourceRouteKey, sourceOperationID, componentName string, programs ...*schemaRuntimePlan) ([]callbackDefinition, []error) {
@@ -369,11 +345,6 @@ func callbackRuntimeTreeExpression(root *callbackTreeNode) string {
 		properties = append(properties, runtimeProperty{key: key, value: value})
 	}
 	return runtimeObjectExpression(properties)
-}
-
-func (wire *wireRenderContext) inboundResponseType(document *ir.Document, operation map[string]any, path string) (string, error) {
-	responseType, _, err := wire.inboundResponseDefinition(document, operation, path)
-	return responseType, err
 }
 
 func (wire *wireRenderContext) inboundResponseDefinition(document *ir.Document, operation map[string]any, path string) (string, string, error) {
@@ -735,14 +706,6 @@ func collectWebhooksDiagnostics(document *ir.Document, programs ...*schemaRuntim
 	return result, failures
 }
 
-func collectWebhook(document *ir.Document, name string, item map[string]any) ([]webhookDefinition, error) {
-	result, failures := collectWebhookDiagnostics(document, name, item)
-	if len(failures) != 0 {
-		return nil, failures[0]
-	}
-	return result, nil
-}
-
 func collectWebhookDiagnostics(document *ir.Document, name string, item map[string]any, programs ...*schemaRuntimePlan) ([]webhookDefinition, []error) {
 	operations, resolvedItem, failures := serverPathItemOperationsDiagnostics(document, item, openAPIPointer("webhooks", name))
 	result := make([]webhookDefinition, 0, len(operations))
@@ -796,14 +759,6 @@ type serverPathItemOperation struct {
 	key       string
 	method    string
 	operation map[string]any
-}
-
-func serverPathItemOperations(document *ir.Document, pathItem map[string]any, path string) ([]serverPathItemOperation, map[string]any, error) {
-	result, resolved, failures := serverPathItemOperationsDiagnostics(document, pathItem, path)
-	if len(failures) != 0 {
-		return nil, nil, failures[0]
-	}
-	return result, resolved, nil
 }
 
 func serverPathItemOperationsDiagnostics(document *ir.Document, pathItem map[string]any, path string) ([]serverPathItemOperation, map[string]any, []error) {
@@ -903,10 +858,6 @@ func (wire *wireRenderContext) inboundBodyPlan(document *ir.Document, mediaType 
 			return "", "", fmt.Errorf("%s/requestBody/content/%s/itemSchema: %w", path, mediaType, err)
 		}
 		schemaValue = itemSchema
-		schema, _ = itemSchema.(map[string]any)
-		if schema == nil {
-			schema = map[string]any{}
-		}
 	} else if schemaIsFalse || !binary {
 		var err error
 		value, err = schemaTypeForScope(document, schemaValue, projectionInput, typeRenderContract)
@@ -952,10 +903,6 @@ func (wire *wireRenderContext) inboundBodyPlan(document *ir.Document, mediaType 
 		plan = strings.TrimSuffix(plan, " }") + ", itemEncoding: " + itemEncoding + " }"
 	}
 	return value, plan, nil
-}
-
-func isInboundRuntimeMediaType(mediaType string, schema map[string]any) bool {
-	return isStreamMediaType(mediaType) || isJSONMediaType(mediaType) || isTextMedia(mediaType) || strings.Contains(strings.ToLower(mediaType), "xml") || strings.EqualFold(mediaType, "application/x-www-form-urlencoded") || strings.EqualFold(mediaType, "multipart/form-data") || isBinaryMedia(mediaType, schema)
 }
 
 func (wire *wireRenderContext) inboundParameterDefinitions(document *ir.Document, pathItem, operation map[string]any, path string, allowPath bool) (string, string, error) {

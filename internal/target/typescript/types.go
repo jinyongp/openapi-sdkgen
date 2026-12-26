@@ -970,10 +970,6 @@ func operationMediaOutputTypesForScope(document *ir.Document, operation ir.Opera
 	return result, nil
 }
 
-func isBinaryMedia(mediaType string, schema map[string]any) bool {
-	return isBinaryMediaForVersion("", mediaType, schema)
-}
-
 func isBinaryMediaForDocument(document *ir.Document, mediaType string, schema map[string]any) bool {
 	version := ""
 	if document != nil {
@@ -1016,10 +1012,6 @@ func operationSuccessSchema(document *ir.Document, operation ir.Operation) (map[
 		return nil, false, nil
 	}
 	return nil, false, nil
-}
-
-func operationItemType(document *ir.Document, operation ir.Operation) (string, error) {
-	return operationItemTypeForScope(document, operation, typeRenderLocal)
 }
 
 func operationItemTypeForScope(document *ir.Document, operation ir.Operation, scope typeRenderScope) (string, error) {
@@ -1127,17 +1119,6 @@ func addUnionMember(value, member string) string {
 		}
 	}
 	return value + " | " + member
-}
-
-func schemaEnum(schema map[string]any) []string {
-	values, _ := schema["enum"].([]any)
-	result := make([]string, 0, len(values))
-	for _, value := range values {
-		if text, ok := value.(string); ok {
-			result = append(result, text)
-		}
-	}
-	return result
 }
 
 func intersectionType(parts []string) string {

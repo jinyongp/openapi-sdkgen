@@ -384,56 +384,6 @@ func resolveTypeReferences(result []plannedTypeReference, names *localIdentifier
 	return result, nil
 }
 
-type semanticModuleClass uint8
-
-const (
-	moduleUnknown semanticModuleClass = iota
-	moduleRuntime
-	moduleSchema
-	moduleOperation
-	moduleRoute
-	moduleResource
-	moduleClient
-)
-
-type moduleImportEdge struct {
-	from string
-	to   string
-}
-
-func validateSemanticImportDirection(edges []moduleImportEdge) error {
-	for _, edge := range edges {
-		from := classifySemanticModule(edge.from)
-		to := classifySemanticModule(edge.to)
-		if from == moduleRuntime && to != moduleRuntime {
-			return fmt.Errorf("runtime module %q imports semantic module %q", edge.from, edge.to)
-		}
-		if from == moduleOperation && (to == moduleRoute || to == moduleResource || to == moduleClient) {
-			return fmt.Errorf("operation module %q imports aggregate module %q", edge.from, edge.to)
-		}
-	}
-	return nil
-}
-
-func classifySemanticModule(value string) semanticModuleClass {
-	switch {
-	case strings.HasPrefix(value, "internal/runtime/"):
-		return moduleRuntime
-	case strings.HasPrefix(value, "internal/schemas/"):
-		return moduleSchema
-	case strings.HasPrefix(value, "internal/operations/"):
-		return moduleOperation
-	case strings.HasPrefix(value, "internal/routes/"):
-		return moduleRoute
-	case strings.HasPrefix(value, "internal/resources/"):
-		return moduleResource
-	case strings.HasPrefix(value, "internal/client/"):
-		return moduleClient
-	default:
-		return moduleUnknown
-	}
-}
-
 func validateGeneratedArtifacts(artifacts []Artifact) error {
 	seen := make(map[string]string, len(artifacts))
 	for _, artifact := range artifacts {

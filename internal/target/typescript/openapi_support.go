@@ -8,25 +8,9 @@ import (
 	"openapi-sdkgen/internal/compiler/ir"
 )
 
-// validateOpenAPISupport prevents valid HTTP/OpenAPI constructs from becoming
-// inert raw fields. Features without an emitted client API or runtime behavior
-// are rejected with their contract path until the target has an implementation.
-func validateOpenAPISupport(document *ir.Document) error {
-	return validateOpenAPISupportWithServer(document, "TypeScript", false)
-}
-
-func validateOpenAPISupportForTarget(document *ir.Document, target string) error {
-	return validateOpenAPISupportWithServer(document, target, false)
-}
-
-func validateOpenAPISupportWithServer(document *ir.Document, target string, includeServer bool) error {
-	unsupported := unsupportedOpenAPIFeatures(document, includeServer)
-	if len(unsupported) == 0 {
-		return nil
-	}
-	return fmt.Errorf("%s target does not yet implement these OpenAPI features:\n- %s", target, strings.Join(unsupported, "\n- "))
-}
-
+// unsupportedOpenAPIFeatures prevents valid HTTP/OpenAPI constructs from
+// becoming inert raw fields. Features without an emitted client API or runtime
+// behavior are listed with their contract path until the target implements them.
 func unsupportedOpenAPIFeatures(document *ir.Document, includeServer bool) []string {
 	var unsupported []string
 	root := document.Raw
@@ -119,26 +103,6 @@ func unsupportedRootFeatures(document *ir.Document, root map[string]any) []strin
 	return result
 }
 
-func unsupportedSecuritySchemeFeatures(value any, path string) []string {
-	schemes, _ := value.(map[string]any)
-	var result []string
-	for _, name := range sortedAnyKeys(schemes) {
-		scheme, _ := schemes[name].(map[string]any)
-		keys := sortedAnyKeys(scheme)
-		if len(keys) == 0 {
-			result = append(result, appendOpenAPIPointer(path, name)+" (typed security providers)")
-			continue
-		}
-		for _, key := range keys {
-			if strings.HasPrefix(key, "x-") {
-				continue
-			}
-			result = append(result, appendOpenAPIPointer(appendOpenAPIPointer(path, name), key)+" (typed security providers)")
-		}
-	}
-	return result
-}
-
 func unsupportedReusableComponentFeatures(document *ir.Document, components map[string]any) []string {
 	var result []string
 	requestBodies, _ := components["requestBodies"].(map[string]any)
@@ -173,18 +137,6 @@ func unsupportedOperationFeatures(document *ir.Document, operation map[string]an
 	return result
 }
 
-func unsupportedServerVariables(value any, path string) []string {
-	servers, _ := value.([]any)
-	var result []string
-	for index, item := range servers {
-		server, _ := item.(map[string]any)
-		if hasNonEmptyObject(server["variables"]) {
-			result = append(result, fmt.Sprintf("%s (server-variable selection)", appendOpenAPIPointer(appendOpenAPIPointer(path, fmt.Sprint(index)), "variables")))
-		}
-	}
-	return result
-}
-
 func unsupportedParameterFeatures(document *ir.Document, value any, path string) []string {
 	parameters, _ := value.([]any)
 	var result []string
@@ -212,26 +164,6 @@ func unsupportedParameterObjectFeatures(document *ir.Document, value any, path s
 		}
 	}
 	return result
-}
-
-func schemaMayBeObject(document *ir.Document, value any) bool {
-	schema, _ := value.(map[string]any)
-	schema = resolveSchemaReference(document, schema, make(map[string]bool))
-	if schema["type"] == "object" {
-		return true
-	}
-	_, hasProperties := schema["properties"]
-	_, hasAdditional := schema["additionalProperties"]
-	return hasProperties || hasAdditional
-}
-
-func schemaMayBeStructured(document *ir.Document, schema map[string]any) bool {
-	schema = resolveSchemaReference(document, schema, make(map[string]bool))
-	if schemaMayBeObject(document, schema) || schema["type"] == "array" {
-		return true
-	}
-	_, hasItems := schema["items"]
-	return hasItems
 }
 
 func unsupportedRequestBodyFeatures(document *ir.Document, value any, path string) []string {
@@ -328,25 +260,6 @@ func unsupportedMediaFeatures(document *ir.Document, content map[string]any, pat
 		}
 	}
 	return result
-}
-
-func isRuntimeMediaType(mediaType string, schema map[string]any) bool {
-	if isJSONMediaType(mediaType) || strings.HasPrefix(mediaType, "text/") || mediaType == "application/x-www-form-urlencoded" || mediaType == "multipart/form-data" {
-		return true
-	}
-	return isBinaryMedia(mediaType, schema)
-}
-
-func multipartHasStructuredProperties(document *ir.Document, schema map[string]any) bool {
-	schema = resolveSchemaReference(document, schema, make(map[string]bool))
-	properties, _ := schema["properties"].(map[string]any)
-	for _, name := range sortedAnyKeys(properties) {
-		property, _ := properties[name].(map[string]any)
-		if schemaMayBeStructured(document, property) {
-			return true
-		}
-	}
-	return false
 }
 
 func resolveSchemaReference(document *ir.Document, schema map[string]any, resolving map[string]bool) map[string]any {

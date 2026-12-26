@@ -39,10 +39,6 @@ type typeExpression struct {
 	contract string
 }
 
-func rawTypeExpression(source string) typeExpression {
-	return typeExpression{local: source, contract: source}
-}
-
 func scopedTypeExpression(local, contract string) typeExpression {
 	return typeExpression{local: local, contract: contract}
 }

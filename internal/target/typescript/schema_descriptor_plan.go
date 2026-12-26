@@ -17,10 +17,10 @@ func compactSchemaDescriptor(node *schemaplan.Node) bool {
 	return false
 }
 
-func (runtime *schemaRuntimePlan) sharedDescriptor(node *schemaplan.Node, mode wirePropertiesMode, binding *schemaProgramBinding) (*schemaRuntimeModule, error) {
+func (runtime *schemaRuntimePlan) sharedDescriptor(node *schemaplan.Node, binding *schemaProgramBinding) (*schemaRuntimeModule, error) {
 	// Both descriptor constructors preserve the same exact identity mapping.
 	// A shared owner chooses one representation for every importing surface.
-	mode = wirePropertiesConstructed
+	const mode = wirePropertiesConstructed
 	identity := runtime.descriptorKeys[node]
 	if identity == "" || runtime.owners[node] == nil && runtime.descriptorUses[identity] < 2 {
 		return nil, nil
@@ -64,7 +64,7 @@ func (runtime *schemaRuntimePlan) sharedDescriptor(node *schemaplan.Node, mode w
 	}
 	source := fmt.Sprintf("import type { WireSchema } from %s\n%s", quoteTS(types), imports)
 	module.dependencies = []string{"wire-types.ts"}
-	if wire.usesProperties && mode == wirePropertiesConstructed {
+	if wire.usesProperties {
 		properties, err := relativeModuleSpecifier(module.path, runtimeTemplatePath("wire-properties.ts"))
 		if err != nil {
 			return nil, err

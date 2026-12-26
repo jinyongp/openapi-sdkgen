@@ -79,11 +79,6 @@ func (planner *Planner) Prepare(document *ir.Document) (*ir.Document, []diagnost
 	return prepared, diagnostic.Sort(diagnostics), nil
 }
 
-func (planner *Planner) extensionStringValue(object map[string]any, name string) string {
-	value, _ := object[name].(string)
-	return value
-}
-
 func (planner *Planner) cloneDocumentForPreparation(document *ir.Document) *ir.Document {
 	prepared := planner.snapshot(document)
 	prepared.ErrorCategories = make(map[string]string)

@@ -69,15 +69,6 @@ func generatedStreamsDiagnostics(document *ir.Document, manifest Manifest) ([]ge
 	return result, failures
 }
 
-func streamForRoute(streams []generatedStream, routeKey string) (generatedStream, bool) {
-	for _, stream := range streams {
-		if operationRouteKey(stream.Operation) == routeKey {
-			return stream, true
-		}
-	}
-	return generatedStream{}, false
-}
-
 func streamOptionsType(stream generatedStream) string {
 	base := operationSlotType(operationRouteKey(stream.Operation), "options")
 	base = "Omit<" + base + ", \"accept\">"
@@ -113,14 +104,6 @@ func streamFunctionTypeForInput(stream generatedStream, inputType string, hasInp
 		inputType = "never"
 	}
 	return "(" + operationCallParameters(inputType, hasInput && !inputRequired, optionsType, !stream.Plan.optionsRequired) + ") => OperationStream<" + stream.ItemType + ">"
-}
-
-func operationRequiresOptions(document *ir.Document, operation ir.Operation) (bool, error) {
-	return operationRequiresSecuritySelection(document, operation)
-}
-
-func isStreamMediaType(mediaType string) bool {
-	return ir.StreamPlanForMediaType(mediaType, false).IsStreaming()
 }
 
 func mediaTypeHasSequentialShape(media map[string]any) bool {

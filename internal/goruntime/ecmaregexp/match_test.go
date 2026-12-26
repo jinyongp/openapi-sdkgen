@@ -213,8 +213,9 @@ func TestScratchReleasesRequestReferencesAndGrowth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	type requestKey struct{}
 	scratch := new(matchScratch)
-	scratch.state = machine{program: p, input: strings.Repeat("private", 1000), context: context.WithValue(context.Background(), struct{}{}, "private"), tasks: make([]task, 2000), choices: make([]choice, 2000), journal: make([]change, 2000), captures: make([]int, 2000)}
+	scratch.state = machine{program: p, input: strings.Repeat("private", 1000), context: context.WithValue(context.Background(), requestKey{}, "private"), tasks: make([]task, 2000), choices: make([]choice, 2000), journal: make([]change, 2000), captures: make([]int, 2000)}
 	resetScratch(scratch)
 	state := scratch.state
 	if state.program != nil || state.input != "" || state.context != nil || state.tasks != nil || state.choices != nil || state.journal != nil || state.captures != nil {

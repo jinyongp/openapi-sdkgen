@@ -6,6 +6,7 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"maps"
 	"path"
 	"reflect"
 	"strconv"
@@ -278,10 +279,7 @@ func private() string { return strings.TrimSpace(" body ") }
 			t.Fatal(err)
 		}
 		scope := file.Scope
-		objects := make(map[string]*ast.Object, len(scope.Objects))
-		for name, object := range scope.Objects {
-			objects[name] = object
-		}
+		objects := maps.Clone(scope.Objects)
 		snapshot := func() []byte {
 			var buffer bytes.Buffer
 			// ast.Fprint visits map keys in unspecified order. Check the scope

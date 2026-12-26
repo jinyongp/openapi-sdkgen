@@ -302,22 +302,6 @@ func compilerDiagnosticsBlocked(collector *diagnostic.Collector) bool {
 	return collector != nil && diagnostic.HasErrors(collector.Diagnostics())
 }
 
-func absolutizeRelativeRemoteReferences(data []byte, base *url.URL) ([]byte, error) {
-	var document any
-	if err := yaml.Unmarshal(data, &document); err != nil {
-		return nil, fmt.Errorf("decode OpenAPI input for remote reference resolution: %w", err)
-	}
-	document, err := absolutizeRelativeRemoteReferencesValue(document, base)
-	if err != nil {
-		return nil, err
-	}
-	normalized, err := yaml.Marshal(document)
-	if err != nil {
-		return nil, fmt.Errorf("normalize OpenAPI remote references: %w", err)
-	}
-	return normalized, nil
-}
-
 func absolutizeRelativeRemoteReferencesValue(document any, base *url.URL) (any, error) {
 	var visit func(any, []string) error
 	visit = func(value any, path []string) error {
@@ -411,26 +395,6 @@ func mergeBundledDocumentAt(source, bundled any, path []string, opaque bool) any
 	return bundled
 }
 
-func rejectEscapingFileReferences(path, root string) error {
-	return rejectEscapingFileReferencesWithRemote(path, root, false)
-}
-
-func rejectEscapingFileReferencesWithRemote(path, root string, allowRemote bool) error {
-	resolvedRoot, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		return fmt.Errorf("resolve OpenAPI input directory: %w", err)
-	}
-	return inspectReferenceFile(path, resolvedRoot, make(map[string]bool), allowRemote, nil, nil, openapiwalk.ObjectUnknown)
-}
-
-func rejectEscapingFileReferenceData(data []byte, root string, allowRemote bool) error {
-	resolvedRoot, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		return fmt.Errorf("resolve OpenAPI input directory: %w", err)
-	}
-	return inspectReferenceData(data, resolvedRoot, resolvedRoot, make(map[string]bool), allowRemote)
-}
-
 func hasLocalReferenceDependencies(source inputSource, filters []string) bool {
 	root := ""
 	if source.filePath != "" {
@@ -509,14 +473,6 @@ func inspectReferenceFile(path, root string, visited map[string]bool, allowRemot
 	return inspectReferenceValue(effective.value, filepath.Dir(resolvedPath), root, visited, allowRemote, cache, session, context)
 }
 
-func inspectReferenceData(data []byte, directory, root string, visited map[string]bool, allowRemote bool) error {
-	var document any
-	if err := yaml.Unmarshal(data, &document); err != nil {
-		return fmt.Errorf("inspect OpenAPI references: %w", err)
-	}
-	return inspectReferenceValue(document, directory, root, visited, allowRemote, nil, nil, openapiwalk.ObjectOpenAPI)
-}
-
 func inspectReferenceValue(document any, directory, root string, visited map[string]bool, allowRemote bool, cache *decodedSourceCache, session *compatibilitySession, rootContext openapiwalk.ObjectContext) error {
 	var visit func(any, []string) error
 	visit = func(value any, path []string) error {
@@ -562,14 +518,6 @@ func externalReferenceSource(reference string) string {
 		return ""
 	}
 	return source
-}
-
-func hasRelativeExternalReference(data []byte) bool {
-	var document any
-	if err := yaml.Unmarshal(data, &document); err != nil {
-		return false
-	}
-	return hasRelativeExternalReferenceValue(document)
 }
 
 func hasRelativeExternalReferenceValue(document any) bool {
@@ -631,14 +579,6 @@ func requireContainedPath(path, root string) error {
 		return fmt.Errorf("path %s escapes input directory", path)
 	}
 	return nil
-}
-
-func rejectProjectExternalReferences(data []byte) error {
-	var root any
-	if err := yaml.Unmarshal(data, &root); err != nil {
-		return fmt.Errorf("inspect project references: %w", err)
-	}
-	return rejectProjectExternalReferencesValue(root)
 }
 
 func rejectProjectExternalReferencesValue(root any) error {

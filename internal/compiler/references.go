@@ -17,7 +17,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -971,13 +970,4 @@ func verifyReferenceCacheEntry(cache *os.Root, digest string, protected bool, ex
 		return fmt.Errorf("concurrently published remote reference cache entry %s has unexpected content", digest)
 	}
 	return nil
-}
-
-func sortedStrings(values map[string]string) []string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
 }

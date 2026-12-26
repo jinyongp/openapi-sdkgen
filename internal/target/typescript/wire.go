@@ -152,7 +152,7 @@ func (wire *wireRenderContext) emitSchemaDescriptor(node *schemaplan.Node) (stri
 		if err != nil {
 			return "", err
 		}
-		shared, err := wire.schemaPrograms.sharedDescriptor(node, wire.properties, module)
+		shared, err := wire.schemaPrograms.sharedDescriptor(node, module)
 		if err != nil {
 			return "", err
 		}
@@ -204,18 +204,6 @@ func schemaDescriptorLiteral(value any) (string, error) {
 	default:
 		return runtimeJSONExpression(value)
 	}
-}
-
-func mergeWireSchemaDescriptors(reference, sibling string) string {
-	if sibling == "{}" {
-		return reference
-	}
-	reference = strings.TrimSuffix(strings.TrimPrefix(reference, "{ "), " }")
-	sibling = strings.TrimSuffix(strings.TrimPrefix(sibling, "{ "), " }")
-	if sibling == "" {
-		return "{ " + reference + " }"
-	}
-	return "{ " + reference + ", " + sibling + " }"
 }
 
 func normalizedDiscriminatorReference(reference string) string {

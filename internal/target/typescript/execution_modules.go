@@ -94,11 +94,10 @@ func emitOperationExecutionProvider(plan *semanticModulePlan, module operationMo
 			continue
 		}
 		for _, name := range group.names {
-			schemaPath, exists := plan.schemaByName[name]
-			if !exists {
+			if _, exists := plan.schemaByName[name]; !exists {
 				return nil, fmt.Errorf("execution provider %q references unplanned schema %q", module.routeKey, name)
 			}
-			schemaPath = plan.schemaProjectionPath(name, projection(strings.TrimSuffix(group.projection, "WireSchema")))
+			schemaPath := plan.schemaProjectionPath(name, projection(strings.TrimSuffix(group.projection, "WireSchema")))
 			alias := fmt.Sprintf("schema%d", index)
 			index++
 			if err := importFrom("{ "+group.projection+" as "+alias+" }", schemaPath); err != nil {

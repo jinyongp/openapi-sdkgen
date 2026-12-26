@@ -53,7 +53,7 @@ func (runtime *schemaRuntimePlan) prepareDescriptor(node *schemaplan.Node, mode 
 			return "", nil
 		},
 		Reference: func(child *schemaplan.Node) (string, error) {
-			shared, err := runtime.sharedDescriptor(child, mode, binding)
+			shared, err := runtime.sharedDescriptor(child, binding)
 			if err != nil || shared == nil {
 				return "", err
 			}

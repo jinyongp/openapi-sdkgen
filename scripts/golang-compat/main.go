@@ -393,9 +393,6 @@ func verifiedInput(root string, item corpus) ([]byte, error) {
 	}
 	return data, nil
 }
-func prepareAndEmit(target generator.Target, compiled compiler.Result, options generator.Options) (profile, error) {
-	return prepareAndEmitVerified(target, compiled, options, false, "")
-}
 func prepareAndEmitVerified(target generator.Target, compiled compiler.Result, options generator.Options, verify bool, typescriptRoot string, contracts ...string) (profile, error) {
 	phase(target.Name() + "-prepare-start")
 	prepared, err := generator.PrepareCompilation(target, compiled, options)

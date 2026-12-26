@@ -39,29 +39,6 @@ type schemaExtension struct {
 	digest     string
 }
 
-// lowerSchemaExtensions executes explicitly registered custom-vocabulary
-// compilers before the document reaches the OpenAPI parser. The extension
-// returns a replacement JSON Schema fragment, so generated code contains only
-// deterministic lowered semantics and never invokes the extension at runtime.
-func lowerSchemaExtensions(data []byte, options CompileOptions, lock *referenceLock) ([]byte, error) {
-	var document any
-	if err := yaml.Unmarshal(data, &document); err != nil {
-		return nil, fmt.Errorf("inspect schema vocabularies: %w", err)
-	}
-	lowered, err := lowerSchemaExtensionsValue(document, options, lock)
-	if err != nil {
-		return nil, err
-	}
-	if len(requiredCustomVocabularies(document)) == 0 {
-		return data, nil
-	}
-	encoded, err := json.Marshal(lowered)
-	if err != nil {
-		return nil, fmt.Errorf("encode lowered schema extensions: %w", err)
-	}
-	return encoded, nil
-}
-
 func lowerSchemaExtensionsValue(document any, options CompileOptions, lock *referenceLock) (any, error) {
 	required := requiredCustomVocabularies(document)
 	if len(required) == 0 {

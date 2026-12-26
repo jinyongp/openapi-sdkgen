@@ -429,20 +429,6 @@ func pathParameterIndex(order []string, name string) int {
 	return len(order)
 }
 
-func parametersIn(document *ir.Document, operation ir.Operation, location string) ([]operationParameter, error) {
-	parameters, err := operationParameters(document, operation)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]operationParameter, 0, len(parameters))
-	for _, parameter := range parameters {
-		if parameter.Location == location {
-			result = append(result, parameter)
-		}
-	}
-	return result, nil
-}
-
 func clientParametersIn(document *ir.Document, operation ir.Operation, location string) ([]operationParameter, error) {
 	parameters, err := clientOperationParameters(document, operation)
 	if err != nil {

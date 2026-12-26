@@ -210,11 +210,10 @@ func emitExecutionSchemaModule(plan *semanticModulePlan, module executionSchemaM
 		names = module.delta
 	}
 	for index, name := range names {
-		path, exists := plan.schemaByName[name]
-		if !exists {
+		if _, exists := plan.schemaByName[name]; !exists {
 			return nil, fmt.Errorf("execution schema module %q references unplanned schema %q", module.path, name)
 		}
-		path = plan.schemaProjectionPath(name, projection(module.projection))
+		path := plan.schemaProjectionPath(name, projection(module.projection))
 		specifier, err := plan.relativeModuleSpecifier(module.path, path)
 		if err != nil {
 			return nil, err

@@ -105,18 +105,6 @@ func scanDiscriminatorLocalReferences(root any, schema map[string]any, path []st
 	}
 }
 
-func referenceScanLiteralKey(name string, value any) bool {
-	switch name {
-	case "const", "dataValue", "default", "enum", "example", "serializedValue", "value":
-		return true
-	case "examples":
-		_, literal := value.([]any)
-		return literal
-	default:
-		return false
-	}
-}
-
 func resolveLocalReference(root any, reference string) (any, bool) {
 	fragment, err := url.PathUnescape(strings.TrimPrefix(reference, "#"))
 	if err != nil || !strings.HasPrefix(fragment, "/") {

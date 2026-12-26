@@ -45,14 +45,6 @@ func (failure linkPreparationFailure) Error() string {
 	return failure.Err.Error()
 }
 
-func generatedLinks(document *ir.Document, manifest Manifest) ([]generatedLink, error) {
-	result, failures := generatedLinksDiagnostics(document, manifest, newSourceOwnershipIndex(document))
-	if len(failures) != 0 {
-		return nil, failures[0]
-	}
-	return result, nil
-}
-
 func generatedLinksDiagnostics(document *ir.Document, manifest Manifest, ownership *sourceOwnershipIndex) ([]generatedLink, []linkPreparationFailure) {
 	visible := make(map[string]bool)
 	plans := make(map[string]ManifestOperation)
@@ -115,8 +107,6 @@ func responsePointer(source ir.Operation, status string) string {
 func operationPathMethodKey(path, method string) string {
 	return path + "\x00" + strings.ToUpper(method)
 }
-
-func linkServerURL(link map[string]any) (string, error) { return httpplan.LinkServerURL(link) }
 
 func linkTargetOperation(byID, byPathMethod map[string]ir.Operation, link map[string]any) (ir.Operation, error) {
 	if operationID, _ := link["operationId"].(string); operationID != "" {
@@ -237,22 +227,6 @@ func linkRequestParameterExpression(expression string, sourceParameters []operat
 }
 
 func linkJSONPointerToken(token string) (string, error) { return httpplan.JSONPointerToken(token) }
-
-func emitLinkInterface(output *bytes.Buffer, document *ir.Document, links []generatedLink) error {
-	if len(links) == 0 {
-		return nil
-	}
-	output.WriteString("  /** OpenAPI response links grouped by source operation. */\n")
-	output.WriteString("  readonly $links: {\n")
-	for _, source := range linkSourceOperations(links) {
-		if source.OperationID == "" {
-			continue
-		}
-		fmt.Fprintf(output, "    readonly %s: LinkCalls<%s>\n", quoteTS(source.OperationID), quoteTS(operationRouteKey(source)))
-	}
-	output.WriteString("  }\n")
-	return nil
-}
 
 type generatedLinkGroup struct {
 	SourceOperation ir.Operation
@@ -506,20 +480,6 @@ func linkSourceOperations(links []generatedLink) []ir.Operation {
 	}
 	sort.Slice(result, func(left, right int) bool { return operationRouteKey(result[left]) < operationRouteKey(result[right]) })
 	return result
-}
-
-func linksForSource(links []generatedLink, routeKey string) []generatedLink {
-	result := make([]generatedLink, 0)
-	for _, link := range links {
-		if operationRouteKey(link.SourceOperation) == routeKey {
-			result = append(result, link)
-		}
-	}
-	return result
-}
-
-func routeLinksType(document *ir.Document, links []generatedLink, routeKey string) (string, error) {
-	return routeLinkGroupsType(document, linkGroupsForSource(links, routeKey))
 }
 
 func routeLinkGroupsType(document *ir.Document, groups []generatedLinkGroup) (string, error) {

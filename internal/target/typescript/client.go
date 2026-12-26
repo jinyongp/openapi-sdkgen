@@ -1029,27 +1029,6 @@ func resourcePathPrefix(parts []string, index int) string {
 	return "/" + strings.Join(segments, "/")
 }
 
-func validateOperationIdentities(document *ir.Document) error {
-	seenRoutes := make(map[string]string, len(document.Operations))
-	seenIDs := make(map[string]string, len(document.Operations))
-	for _, operation := range document.Operations {
-		location := operation.Method + " " + operation.Path
-		routeKey := operationRouteKey(operation)
-		if previous, exists := seenRoutes[routeKey]; exists {
-			return fmt.Errorf("OpenAPI route identity %q is duplicated by %s and %s", routeKey, previous, location)
-		}
-		seenRoutes[routeKey] = location
-		if operation.OperationID == "" {
-			continue
-		}
-		if previous, exists := seenIDs[operation.OperationID]; exists {
-			return fmt.Errorf("OpenAPI operationId %q is duplicated by %s and %s", operation.OperationID, previous, location)
-		}
-		seenIDs[operation.OperationID] = location
-	}
-	return nil
-}
-
 func pruneEmptyResourceNodes(node *resourceNode) {
 	if node.parameterChild != nil {
 		pruneEmptyResourceNodes(node.parameterChild)

@@ -290,7 +290,7 @@ func prepareSchemaRuntimePlan(source *sourcePlan) error {
 
 func (runtime *schemaRuntimePlan) freeze() error {
 	for node, binding := range runtime.owners {
-		if shared, err := runtime.sharedDescriptor(node, wirePropertiesConstructed, binding); err != nil {
+		if shared, err := runtime.sharedDescriptor(node, binding); err != nil {
 			return err
 		} else if shared != nil {
 			continue

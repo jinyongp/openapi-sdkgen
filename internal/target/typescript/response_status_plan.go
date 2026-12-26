@@ -16,12 +16,8 @@ func reachableSuccessResponses(responses []ir.Response) []ir.Response {
 func responseStatusBranches(responses []ir.Response, success bool) []responseStatusBranch {
 	return httpplan.Branches(responses, success)
 }
-func responseStatusRange(pattern string) (int, int, int) { return httpplan.StatusRange(pattern) }
 func responseStatusScore(pattern string, status int) int {
 	return httpplan.StatusScore(pattern, status)
-}
-func responseMediaRangeCovers(covering, candidate string) bool {
-	return httpplan.MediaRangeCovers(covering, candidate)
 }
 
 func responseStatusUnion(statuses []int) string {
