@@ -223,7 +223,7 @@ func (planner *modelPlanner) shape(name string, node *schemaplan.Node, root bool
 			planner.plans = append(planner.plans, modelPlan{Name: name, Type: target.Type, Encode: fmt.Sprintf("return encode%s(%s(value),state)", target.Codec, target.Type), Decode: fmt.Sprintf("item,err:=decode%s(value,state);if err!=nil{return zero,err};return %s(item),nil", target.Codec, name), Named: true})
 			return modelType{Type: name, Codec: name}, nil
 		}
-		typeName := "*" + target.Type
+		typeName := "*" + planner.declaredType(reference.Data.(string))
 		if !planner.reaches(reference.Data.(string), planner.currentRoot) {
 			planner.plans = append(planner.plans, modelPlan{Name: name, Type: target.Type, Encode: fmt.Sprintf("return encode%s(value,state)", target.Codec), Decode: fmt.Sprintf("return decode%s(value,state)", target.Codec)})
 			return modelType{Type: target.Type, Codec: name}, nil
@@ -520,6 +520,29 @@ func (planner *modelPlanner) reaches(source, target string) bool {
 		return false
 	}
 	return visit(source)
+}
+
+// declaredType names the type behind a model that is only an alias. Go cannot
+// compile some recursive types that name such an alias as a type argument
+// (go.dev/issue/78296).
+func (planner *modelPlanner) declaredType(source string) string {
+	for !planner.aliasCycle(source) {
+		node := planner.referenceNodes[source]
+		if node == nil || len(node.Fields) != 1 {
+			break
+		}
+		reference, ok := node.Get("reference").(schemaplan.Literal)
+		if !ok {
+			break
+		}
+		target := reference.Data.(string)
+		mediaType := planner.programMedia[strings.TrimPrefix(source, "check")]
+		if _, exists := planner.references[target]; !exists || planner.contentPolicyMatters(planner.referenceNodes[target], mediaType) {
+			break
+		}
+		source = target
+	}
+	return planner.references[source].Type
 }
 
 func (planner *modelPlanner) aliasCycle(source string) bool {

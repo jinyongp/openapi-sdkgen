@@ -45,6 +45,52 @@ components:
 	testGeneratedModule(t, plan, map[string]string{"api/models/recursive_sibling_test.go": recursiveSiblingConsumer})
 }
 
+func TestGeneratedRecursiveAliasesCompile(t *testing.T) {
+	const input = `openapi: 3.1.0
+info: {title: Recursive aliases, version: "1"}
+paths: {}
+components:
+ schemas:
+  Tree:
+   type: object
+   properties:
+    items: {type: array, items: {$ref: '#/components/schemas/LeafLink'}}
+  Leaf:
+   type: object
+   properties:
+    next: {$ref: '#/components/schemas/LeafLink'}
+    tree: {$ref: '#/components/schemas/Tree'}
+  LeafLink: {$ref: '#/components/schemas/LeafAlias'}
+  LeafAlias: {$ref: '#/components/schemas/Leaf'}
+  Forest:
+   type: object
+   properties:
+    tree: {$ref: '#/components/schemas/Tree'}
+    leaf: {$ref: '#/components/schemas/LeafLink'}
+`
+	document, err := compiler.Compile([]byte(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, findings, err := (Generator{}).Prepare(document, generator.Options{Golang: &generator.GoOptions{ImportPath: "example.test/consumer/api"}})
+	if err != nil || len(findings) != 0 {
+		t.Fatal(err, findings)
+	}
+	testGeneratedModule(t, plan, map[string]string{"api/models/recursive_alias_test.go": recursiveAliasConsumer})
+}
+
+const recursiveAliasConsumer = `package models
+import("context";"testing";"example.test/consumer/api/types")
+func TestRecursiveAliases(t *testing.T){
+ ctx:=context.Background()
+ raw,_:=types.ParseValue([]byte("{\"tree\":{\"items\":[{\"next\":{\"tree\":{}}}]},\"leaf\":{\"next\":{}}}"))
+ forest,err:=DecodeForestInput(ctx,raw);if err!=nil{t.Fatal(err)}
+ var link LeafLinkInput
+ link,_=forest.Leaf.Get();if _,present:=link.Next.Get();!present{t.Fatal("next leaf missing")}
+ encoded,err:=EncodeForestInput(ctx,forest);if err!=nil||!encoded.Equal(raw){t.Fatal(encoded,err)}
+}
+`
+
 const recursiveSiblingConsumer = `package models
 import("context";"testing";"example.test/consumer/api/types")
 func TestRecursiveSiblings(t *testing.T){
