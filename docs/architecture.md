@@ -357,7 +357,11 @@ Both targets read the declarations that emission writes, so a new declaration
 form in a target needs matching comparison support. When a type is replaced as a
 whole, the models that both sides still use are compared too, so that the
 replacement hides no other change. Nothing is written to the output directory.
-The server add-on is not compared.
+
+`compat` prepares both plans with the add-ons of generation, because a document
+with webhooks or callbacks has no plan without the server add-on. Declarations
+of the server add-on are not compared. `Comparison.NotCompared` names the
+receive contracts of either plan, so that the report shows this limit.
 
 ## Generated-output publication
 

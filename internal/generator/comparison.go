@@ -1,6 +1,7 @@
 package generator
 
 import (
+	"slices"
 	"sort"
 	"strings"
 )
@@ -69,7 +70,26 @@ func (change Change) ID() string { return string(change.Kind) + ":" + change.Pat
 // PlanComparer is implemented by targets that can compare the declarations of
 // two plans. A zero Plan stands for an SDK without operations.
 type PlanComparer interface {
-	ComparePlans(baseline, candidate Plan) ([]Change, error)
+	ComparePlans(baseline, candidate Plan) (Comparison, error)
+}
+
+// Comparison holds the changes between two plans. NotCompared names the server
+// contracts of either plan, whose declarations are not part of the comparison.
+type Comparison struct {
+	Changes     []Change
+	NotCompared []string
+}
+
+// NotComparedContracts names the kinds of the given receive contracts.
+func NotComparedContracts(contracts ...InboundOperationInspection) []string {
+	result := make([]string, 0, 2)
+	for _, contract := range contracts {
+		if name := contract.Kind + "s"; !slices.Contains(result, name) {
+			result = append(result, name)
+		}
+	}
+	slices.Sort(result)
+	return result
 }
 
 // IsZero reports whether no target produced the plan.

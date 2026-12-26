@@ -38,14 +38,15 @@ API 목록을 조회하고 필터링하거나, 선택 생성에 쓸 경로를 �
 | `--deprecated true\|false` | 사용 중단 여부. 미선언 상태는 `false`로 조회 |
 | `--format table\|json\|selection` | 기본 표, 버전이 있는 JSON, `[selection]` TOML 블록 |
 | `--target typescript` | 선택한 타깃의 문서 전체 클라이언트를 분석한 뒤 조회 필터 적용 |
+| `--with <addon>` | 명시적인 TypeScript 분석에 쓸 추가 기능. 웹훅이나 콜백이 있는 문서에는 `server` 필요. 반복 가능 |
 | `--schema-extension <path>` | 명시적인 TypeScript 분석에 쓸 스키마 어휘 매니페스트. 반복 가능 |
 | `--diagnostics-format human\|json` | 표준 오류로 출력할 진단 형식 |
 | `--diagnostic-mode fail-fast\|collect` | 진단 수집 방식 |
 
 설정 파일에 `source`가 없다면 `--input`이 필수입니다. 입력·참조의 상대 경로와
 CLI 덮어쓰기 규칙은 생성 명령과 같습니다. 설정 파일의 `selection`, `clients`, `target`,
-`output`, `addons`는 생성에 적용됩니다. 분석은 CLI에 생성 대상을 지정해서 요청하며,
-이때 설정 파일의 스키마 확장도 재사용합니다.
+`output`은 생성에 적용됩니다. 분석은 CLI에 생성 대상을 지정해서 요청하며,
+이때 설정 파일의 추가 기능과 스키마 확장도 재사용합니다.
 
 같은 필터의 여러 값은 그중 하나와 일치하면 되고, 서로 다른 필터는 모두 만족해야
 합니다. API 식별자와 경로는 하나의 선택 그룹입니다. 존재하지 않는 정확한 ID나
@@ -124,7 +125,8 @@ openapi-sdkgen compat [options]
 | `--baseline <source>` | 지금 쓰는 SDK의 문서. JSON/YAML 파일, `file://` 또는 HTTP(S) URL, 표준 입력을 뜻하는 `-` |
 | `--input <source>` | 비교할 새 문서. 지정할 수 있는 형식은 `--baseline`과 같음 |
 | `--target typescript` | 생성된 TypeScript 선언 비교 |
-| `--config <path>` | 생성용 TOML 파일의 입력·생성 대상·선택·참조 설정 재사용 |
+| `--config <path>` | 생성용 TOML 파일의 입력·생성 대상·선택·추가 기능·참조 설정 재사용 |
+| `--with <addon>` | SDK를 생성할 때 쓰는 추가 기능. 웹훅이나 콜백이 있는 문서에는 `server` 필요. 반복 가능 |
 | `--operation <operationId>` | 정확한 API 식별자로 비교할 API 지정. 반복 가능 |
 | `--route <METHOD /path>` | 정확한 메서드·OpenAPI 경로로 비교할 API 지정. 반복 가능 |
 | `--acknowledge <id>` | 보고된 ID로 `breaking` 변경 하나를 받아들임. 반복 가능 |
@@ -140,6 +142,9 @@ openapi-sdkgen compat [options]
 없으면 모든 API를 비교합니다. `--operation`이나 `--route`를 지정하면 이름 있는 클라이언트의
 선택은 쓰지 않습니다. 지정한 ID나 경로는 두 문서 중 적어도 하나에 있어야 합니다.
 
+웹훅·콜백 핸들러와 핸들러에서만 쓰는 타입은 비교하지 않습니다. SDK에 핸들러가 있으면
+보고서에 비교하지 않았다고 표시합니다.
+
 `--update-ref-lock`을 제외한 [생성 입력 옵션](#input-source-options)을 사용할 수 있습니다.
 `--input-base`는 표준 입력으로 읽은 문서에 적용합니다. `--ref-lock`은 두 문서에 함께
 적용하고, 생략하면 로컬 문서마다 각자의 기본 잠금 파일을 씁니다. 요청 헤더와 TLS 설정은
@@ -154,6 +159,7 @@ HTTP(S) 문서에만 적용하며, 두 문서가 모두 원격이면 출처(orig
 | `baseline`, `candidate` | 각 문서의 `title`, `version`, `openapiVersion` |
 | `summary` | `breaking`, `acknowledged`, `warning`, `compatible` 개수 |
 | `changes` | `breaking`, `warning`, `compatible` 순으로 정렬된 변경 |
+| `notCompared` | SDK에 콜백이나 웹훅 핸들러가 있으면 `callbacks`, `webhooks`. 없으면 빈 배열 |
 | `unusedAcknowledgements` | 해당하는 `breaking` 변경이 없는 `--acknowledge` 값 |
 
 각 변경에는 `id`, `class`, `kind`, `path`, `operations`, `acknowledged`가 들어갑니다.

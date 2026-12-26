@@ -49,7 +49,7 @@ func newInspectFlagSet(registries cliRegistries) (*commandFlagSet, *generateFlag
 	original, values := newGenerateFlagSet(registries)
 	flags := newCommandFlagSet("inspect", "Input", "Filters", "Output", "Options", "Analysis")
 	groups := map[string]int{"config": 0, "input": 0, "input-base": 0, "http-header-env": 0, "tls-client-cert": 0, "tls-client-key": 0, "tls-ca-file": 0, "allow-remote-ref": 0, "ref-lock": 0, "offline": 0, "operation": 1, "route": 1, "diagnostics-format": 3, "diagnostic-mode": 3, "help": 3}
-	groups["target"], groups["schema-extension"] = 4, 4
+	groups["target"], groups["schema-extension"], groups["with"] = 4, 4, 4
 	groups["go-package"], groups["go-import-path"] = 4, 4
 	for _, group := range original.Groups {
 		for _, option := range group.Options {
@@ -67,6 +67,8 @@ func newInspectFlagSet(registries cliRegistries) (*commandFlagSet, *generateFlag
 			case "target":
 				option.Summary = "Analyze actual client call paths before filtering"
 				option.Available = registries.targets.Names
+			case "with":
+				option.Summary = "Analyze with an add-on; documents with webhooks or callbacks need server"
 			}
 			flags.addOption(index, option)
 			flag := original.Flags.Lookup(option.Name)
@@ -89,7 +91,7 @@ func writeInspectHelp(flags *commandFlagSet) error {
 	return renderHelp(standardOutput, helpDocument{
 		Description: "List API declarations and export routes for selected SDK generation.", Usage: "openapi-sdkgen inspect [options]", Groups: flags.Groups,
 		Examples: []string{`openapi-sdkgen inspect --input ./openapi.yaml --search users --method GET`, `openapi-sdkgen inspect --input ./openapi.yaml --tag Users --format selection`},
-		Footer:   "Repeated values in each filter match any value; different filters must all match.\nOperation IDs and routes form one combined selection filter. Configuration supplies\ninput settings; its generation selection, target, output, and add-ons do not narrow\nthe catalog. Selection output is a TOML fragment for your existing config.\nExplicit --target analyzes the full-document client before applying display filters.",
+		Footer:   "Repeated values in each filter match any value; different filters must all match.\nOperation IDs and routes form one combined selection filter. Configuration supplies\ninput settings; its generation selection, target, and output do not narrow the\ncatalog. Selection output is a TOML fragment for your existing config. Explicit\n--target analyzes the full-document client before applying display filters, with\nthe add-ons of the configuration or --with.",
 	})
 }
 
@@ -141,10 +143,19 @@ func inspectWithRegistries(args []string, runtime generationRuntime, registries 
 	if visited["schema-extension"] && *values.targetName == "" {
 		return inspectUsageError("--schema-extension requires --target")
 	}
+	if visited["with"] && *values.targetName == "" {
+		return inspectUsageError("--with requires --target")
+	}
 	if explicitGoOptions && *values.targetName != "golang" {
 		return inspectUsageError("Go options require --target golang")
 	}
-	analysisOptions := generator.Options{DiagnosticMode: mode}
+	analysisOptions := generator.Options{}
+	if *values.targetName != "" {
+		if analysisOptions, err = registries.addons.Resolve(values.with); err != nil {
+			return inspectUsageError(err.Error())
+		}
+	}
+	analysisOptions.DiagnosticMode = mode
 	if *values.targetName == "golang" {
 		importPath := *values.goImportPath
 		if importPath == "" {

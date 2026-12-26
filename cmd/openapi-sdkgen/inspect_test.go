@@ -169,6 +169,33 @@ func TestInspectConfigUsesInputSettingsAndExportsUsableSelection(t *testing.T) {
 	}
 }
 
+func TestInspectAnalyzesDocumentsWithWebhooks(t *testing.T) {
+	directory := t.TempDir()
+	input, config := filepath.Join(directory, "input.json"), filepath.Join(directory, "project.toml")
+	document := strings.Replace(inspectFixture, `"paths":{`, `"webhooks":{"placed":{"post":{"responses":{"204":{"description":"OK"}}}}},"paths":{`, 1)
+	for path, content := range map[string]string{input: document, config: "source = 'input.json'\naddons = ['server']\n"} {
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, target := range []string{"golang", "typescript"} {
+		for _, args := range [][]string{{"--input", input, "--with", "server"}, {"--config", config}} {
+			output, stderr := captureCLIOutput(t)
+			if err := run(append([]string{"inspect", "--target", target, "--format", "json"}, args...)); err != nil {
+				t.Errorf("%s %v: %v\n%s", target, args, err, stderr)
+				continue
+			}
+			var report inspectReport
+			if err := json.Unmarshal(output.Bytes(), &report); err != nil || report.Matched != 5 {
+				t.Errorf("%s %v: %v, %#v", target, args, err, report)
+			}
+		}
+	}
+	if err := run([]string{"inspect", "--input", input, "--with", "server"}); err == nil || !strings.Contains(err.Error(), "--with requires --target") {
+		t.Errorf("add-on without a target: %v", err)
+	}
+}
+
 func TestInspectSafeTableAndLosslessMachineOutputs(t *testing.T) {
 	id := "한글\x1b[31m\nname"
 	operation := compiler.InventoryOperation{Method: "GET", Path: "/한글/\"quoted\\path", Route: "GET /한글/\"quoted\\path", OperationID: &id, Summary: "line\n\x1b[31mtext", Tags: []string{"a\tb"}}

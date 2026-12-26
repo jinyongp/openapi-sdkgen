@@ -15,14 +15,14 @@ import (
 // ComparePlans reports how the declarations of two generated TypeScript SDKs
 // differ. TypeScript types are structural, so replacing an inline type with a
 // component of the same shape is not a change.
-func (Generator) ComparePlans(baseline, candidate generator.Plan) ([]generator.Change, error) {
+func (Generator) ComparePlans(baseline, candidate generator.Plan) (generator.Comparison, error) {
 	before, err := newComparedSDK(baseline)
 	if err != nil {
-		return nil, err
+		return generator.Comparison{}, err
 	}
 	after, err := newComparedSDK(candidate)
 	if err != nil {
-		return nil, err
+		return generator.Comparison{}, err
 	}
 	matches, changes := generator.MatchOperations(before.calls, after.calls)
 	comparison := newTypeComparison(before, after)
@@ -34,22 +34,23 @@ func (Generator) ComparePlans(baseline, candidate generator.Plan) ([]generator.C
 	}
 	for _, match := range matches {
 		if err := comparison.operation(before.operations[match.Baseline], after.operations[match.Candidate]); err != nil {
-			return nil, err
+			return generator.Comparison{}, err
 		}
 	}
 	if err := comparison.components(); err != nil {
-		return nil, err
+		return generator.Comparison{}, err
 	}
 	operations := generator.ReachableOperations(comparison.roots, comparison.uses)
 	for _, finding := range comparison.findings {
 		finding.change.Operations = operations[finding.owner]
 		changes = append(changes, finding.change)
 	}
-	return generator.SortChanges(changes), nil
+	return generator.Comparison{Changes: generator.SortChanges(changes), NotCompared: generator.NotComparedContracts(append(before.inbound, after.inbound...)...)}, nil
 }
 
 type comparedSDK struct {
 	plan       *sourcePlan
+	inbound    []generator.InboundOperationInspection
 	operations []ManifestOperation
 	calls      []generator.OperationCalls
 	streams    map[string]generatedStream
@@ -90,6 +91,9 @@ func newComparedSDK(plan generator.Plan) (*comparedSDK, error) {
 	}
 	inspections, err := InspectPlan(plan)
 	if err != nil {
+		return nil, err
+	}
+	if result.inbound, err = EmissionInbound(plan); err != nil {
 		return nil, err
 	}
 	result.plan = prepared

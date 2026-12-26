@@ -100,6 +100,29 @@ openapi-sdkgen compat --baseline ./openapi-old.yaml --config ./openapi-sdkgen.to
 선택한 API가 새 문서에 없으면 `operation-removed`로 보고합니다. 두 문서 어디에도 없는
 API를 선택했을 때만 오류가 납니다.
 
+## 웹훅이나 콜백이 있는 문서 {#handlers}
+
+문서에 웹훅이나 콜백이 있으면 SDK를 생성할 때처럼 `--with server`를 지정하세요. 설정 파일의
+`addons`에 `server`가 있으면 따로 지정하지 않아도 됩니다.
+
+```sh
+openapi-sdkgen compat \
+  --baseline ./openapi-old.yaml \
+  --input ./openapi.yaml \
+  --target golang \
+  --with server
+```
+
+`compat`은 API를 호출하는 코드를 비교합니다. 웹훅과 콜백 핸들러는 비교하지 않으며, 보고서
+끝에 이를 알려줍니다.
+
+```text
+Not compared: webhooks of the server add-on
+0 breaking, 0 acknowledged, 0 warning, 0 compatible
+```
+
+핸들러에 영향을 주는 변경은 업데이트한 SDK로 핸들러 코드를 컴파일해서 확인하세요.
+
 ## CI에서 확인하기 {#ci}
 
 보고서에 `breaking` 변경이 있으면 명령이 실패합니다. 받아들이기로 한 변경은 ID를

@@ -43,19 +43,22 @@ type compatReport struct {
 	Candidate     inspectDocument `json:"candidate"`
 	Summary       compatSummary   `json:"summary"`
 	Changes       []compatChange  `json:"changes"`
+	// NotCompared names the server contracts that the report leaves out.
+	NotCompared []string `json:"notCompared"`
 	// UnusedAcknowledgements lists accepted IDs that no longer match a change.
 	UnusedAcknowledgements []string `json:"unusedAcknowledgements"`
 }
 
-// Reuse the generate settings that decide which declarations exist. Output
-// location, package names and add-ons do not affect the comparison.
+// Reuse the generate settings that decide which declarations exist and whether
+// a document can be generated: webhooks and callbacks need the server add-on.
+// Output location and package names do not affect the comparison.
 func newCompatFlagSet(registries cliRegistries) (*commandFlagSet, *generateFlagValues, *compatOptions) {
 	original, values := newGenerateFlagSet(registries)
 	flags := newCommandFlagSet("compat", "Configuration", "Required", "Comparison", "Input", "Remote references", "Schema extensions", "Options")
 	options := &compatOptions{}
 	options.baseline = flags.String(1, helpOption{Name: "baseline", Metavariable: "source", Summary: "OpenAPI document of the SDK in use: file, URL, or -"}, "")
 	groups := map[string]int{
-		"config": 0, "input": 1, "target": 1, "operation": 2, "route": 2,
+		"config": 0, "input": 1, "target": 1, "operation": 2, "route": 2, "with": 2,
 		"input-base": 3, "http-header-env": 3, "tls-client-cert": 3, "tls-client-key": 3, "tls-ca-file": 3,
 		"allow-remote-ref": 4, "ref-lock": 4, "offline": 4, "schema-extension": 5,
 		"diagnostics-format": 6, "diagnostic-mode": 6, "help": 6,
@@ -68,13 +71,15 @@ func newCompatFlagSet(registries cliRegistries) (*commandFlagSet, *generateFlagV
 			}
 			switch option.Name {
 			case "config":
-				option.Summary = "Reuse input, selection, and target settings from an explicit TOML file"
+				option.Summary = "Reuse input, selection, target, and add-on settings from an explicit TOML file"
 			case "input":
 				option.Summary = "OpenAPI document to compare: file, URL, or -"
 			case "operation":
 				option.Summary = "Compare an exact OpenAPI operationId; combine with --route"
 			case "route":
 				option.Summary = "Compare an exact HTTP method and OpenAPI path template"
+			case "with":
+				option.Summary = "Use the add-ons of your SDK; documents with webhooks or callbacks need server"
 			}
 			flags.addOption(index, option)
 			flag := original.Flags.Lookup(option.Name)
@@ -96,7 +101,7 @@ func writeCompatHelp(flags *commandFlagSet) error {
 			`openapi-sdkgen compat --baseline ./openapi-old.yaml --input ./openapi.yaml --target typescript`,
 			`openapi-sdkgen compat --baseline ./openapi-old.yaml --config ./sdkgen.toml --format json`,
 		},
-		Footer: "Changes are breaking, warning, or compatible for the selected target. The command\nfails when it reports a breaking change that is not acknowledged. It does not generate or\nupdate an SDK. Named clients in a configuration are compared as one combined selection.",
+		Footer: "Changes are breaking, warning, or compatible for the selected target. The command\nfails when it reports a breaking change that is not acknowledged. It does not generate or\nupdate an SDK. Named clients in a configuration are compared as one combined selection.\nThe report covers client code and names the server contracts that it leaves out.",
 	})
 }
 
@@ -149,12 +154,16 @@ func compatWithRegistries(args []string, runtime generationRuntime, registries c
 	if !ok {
 		return fmt.Errorf("target %q does not support comparison", target.Name())
 	}
+	addons, err := registries.addons.Resolve(values.with)
+	if err != nil {
+		return compatUsageError(err.Error())
+	}
 	selection, err := compatSelection(values, explicitSelection)
 	if err != nil {
 		return compatUsageError(err.Error())
 	}
 
-	comparison := compatComparison{runtime: runtime, target: target, values: values, mode: mode, format: format}
+	comparison := compatComparison{runtime: runtime, target: target, values: values, addons: addons, mode: mode, format: format}
 	baselineOptions, inputOptions, err := comparison.compileOptions(*options.baseline, *values.input)
 	if err != nil {
 		return compatUsageError(err.Error())
@@ -179,11 +188,11 @@ func compatWithRegistries(args []string, runtime generationRuntime, registries c
 	if err != nil {
 		return err
 	}
-	changes, err := comparer.ComparePlans(baseline, candidate)
+	result, err := comparer.ComparePlans(baseline, candidate)
 	if err != nil {
 		return internalFailure("internal "+target.Name()+" comparison failure", err)
 	}
-	report := newCompatReport(target.Name(), before.Document, after.Document, changes, options.acknowledged)
+	report := newCompatReport(target.Name(), before.Document, after.Document, result, options.acknowledged)
 	if err := writeCompatReport(standardOutput, report, *options.format); err != nil {
 		return err
 	}
@@ -254,6 +263,7 @@ type compatComparison struct {
 	runtime generationRuntime
 	target  generator.Target
 	values  *generateFlagValues
+	addons  generator.Options
 	mode    diagnostic.Mode
 	format  diagnosticOutputFormat
 }
@@ -318,7 +328,8 @@ func (comparison compatComparison) compile(name, source string, options compiler
 }
 
 func (comparison compatComparison) prepare(name string, compiled compiler.Result, selected bool, routes []string) (generator.Plan, error) {
-	options := generator.Options{DiagnosticMode: comparison.mode}
+	options := comparison.addons
+	options.DiagnosticMode = comparison.mode
 	if comparison.target.Name() == "golang" {
 		canonical, err := generator.CanonicalGoOptions(&generator.GoOptions{Package: "api", ImportPath: "example.invalid/compat"})
 		if err != nil {
@@ -358,13 +369,13 @@ func (comparison compatComparison) blocked(name string, values []diagnostic.Diag
 	return fmt.Errorf("the --%s document cannot be generated", name)
 }
 
-func newCompatReport(target string, baseline, candidate *ir.Document, changes []generator.Change, acknowledged []string) compatReport {
+func newCompatReport(target string, baseline, candidate *ir.Document, comparison generator.Comparison, acknowledged []string) compatReport {
 	summary := func(document *ir.Document) inspectDocument {
 		return inspectDocument{Title: document.Title, Version: document.ContractVersion, OpenAPIVersion: document.OpenAPIVersion}
 	}
-	report := compatReport{SchemaVersion: 1, Target: target, Baseline: summary(baseline), Candidate: summary(candidate), Changes: make([]compatChange, 0, len(changes)), UnusedAcknowledgements: []string{}}
+	report := compatReport{SchemaVersion: 1, Target: target, Baseline: summary(baseline), Candidate: summary(candidate), Changes: make([]compatChange, 0, len(comparison.Changes)), NotCompared: comparison.NotCompared, UnusedAcknowledgements: []string{}}
 	used := make(map[string]bool)
-	for _, change := range changes {
+	for _, change := range comparison.Changes {
 		item := compatChange{ID: change.ID(), Change: change}
 		switch change.Class {
 		case generator.ChangeBreaking:
@@ -429,6 +440,9 @@ func writeCompatReport(output io.Writer, report compatReport, format string) err
 	}
 	for _, id := range report.UnusedAcknowledgements {
 		fmt.Fprintf(&text, "Unused acknowledgement: %s\n", safeInspectCell(id))
+	}
+	if len(report.NotCompared) > 0 {
+		fmt.Fprintf(&text, "Not compared: %s of the server add-on\n", strings.Join(report.NotCompared, " and "))
 	}
 	fmt.Fprintf(&text, "%d breaking, %d acknowledged, %d warning, %d compatible\n", report.Summary.Breaking, report.Summary.Acknowledged, report.Summary.Warning, report.Summary.Compatible)
 	_, err := io.WriteString(output, text.String())

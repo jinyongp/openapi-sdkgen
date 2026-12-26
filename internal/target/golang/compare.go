@@ -13,14 +13,14 @@ import (
 // ComparePlans reports how the declarations of two generated Go SDKs differ.
 // Go types are nominal, so a field that names another type is a change even
 // when both types have the same fields.
-func (Generator) ComparePlans(baseline, candidate generator.Plan) ([]generator.Change, error) {
+func (Generator) ComparePlans(baseline, candidate generator.Plan) (generator.Comparison, error) {
 	before, err := newComparedSDK(baseline)
 	if err != nil {
-		return nil, err
+		return generator.Comparison{}, err
 	}
 	after, err := newComparedSDK(candidate)
 	if err != nil {
-		return nil, err
+		return generator.Comparison{}, err
 	}
 	matches, changes := generator.MatchOperations(before.calls, after.calls)
 	comparison := declarationComparison{
@@ -35,7 +35,7 @@ func (Generator) ComparePlans(baseline, candidate generator.Plan) ([]generator.C
 		comparison.operation(previous, current)
 	}
 	comparison.errors(before.errors, after.errors, baselineRoutes)
-	if len(before.operations) == 0 {
+	if len(before.operations) == 0 && len(before.inbound) == 0 {
 		comparison.models()
 	}
 	for len(comparison.pending) != 0 {
@@ -48,7 +48,7 @@ func (Generator) ComparePlans(baseline, candidate generator.Plan) ([]generator.C
 		finding.change.Operations = operations[finding.owner]
 		changes = append(changes, finding.change)
 	}
-	return generator.SortChanges(changes), nil
+	return generator.Comparison{Changes: generator.SortChanges(changes), NotCompared: generator.NotComparedContracts(append(before.inbound, after.inbound...)...)}, nil
 }
 
 type comparedSDK struct {
@@ -56,6 +56,7 @@ type comparedSDK struct {
 	operations   []operationPlan
 	calls        []generator.OperationCalls
 	errors       comparedErrors
+	inbound      []generator.InboundOperationInspection
 }
 
 func newComparedSDK(plan generator.Plan) (comparedSDK, error) {
@@ -74,7 +75,7 @@ func newComparedSDK(plan generator.Plan) (comparedSDK, error) {
 	if err != nil {
 		return comparedSDK{}, err
 	}
-	result := comparedSDK{declarations: declarations, errors: prepared.Errors}
+	result := comparedSDK{declarations: declarations, errors: prepared.Errors, inbound: slices.Clone(prepared.Inbound)}
 	for _, operation := range prepared.Operations {
 		if operation.DependencyOnly || operation.Visibility == "hidden" {
 			continue
@@ -215,8 +216,8 @@ func (comparison *declarationComparison) rename(before, after string, previous, 
 	}
 }
 
-// models compares every model of an SDK without operations, where callers can
-// only use the models themselves.
+// models compares every model of an SDK without operations or handlers, where
+// callers can only use the models themselves.
 func (comparison *declarationComparison) models() {
 	requests := make(map[string]bool)
 	for name, declaration := range comparison.before.types {

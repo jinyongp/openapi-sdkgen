@@ -38,15 +38,16 @@ See [Find APIs](/typescript/guide/inspect) for the workflow.
 | `--deprecated true\|false` | Deprecated status; an undeclared value matches false |
 | `--format table\|json\|selection` | Table by default, versioned JSON, or a `[selection]` TOML fragment |
 | `--target typescript` | Analyze the full-document client for the selected target before filtering |
+| `--with <addon>` | Add-on for explicit target analysis; documents with webhooks or callbacks need `server`; repeatable |
 | `--schema-extension <path>` | Schema vocabulary manifest for explicit target analysis; repeatable |
 | `--diagnostics-format human\|json` | Diagnostics on standard error |
 | `--diagnostic-mode fail-fast\|collect` | Diagnostic collection mode |
 
 `--input` is required unless the configuration supplies `source`. The
 configuration's input and reference paths follow the same relative-path and
-CLI override rules as generation. Its `selection`, `clients`, `target`, `output`, and
-add-ons are generation settings. Enable analysis with an explicit CLI target;
-that analysis also reuses configured schema extensions.
+CLI override rules as generation. Its `selection`, `clients`, `target`, and
+`output` are generation settings. Enable analysis with an explicit CLI target;
+that analysis also reuses configured add-ons and schema extensions.
 
 Repeated filter values match any value within that group. Different groups
 must all match. Operation IDs and routes belong to one combined group.
@@ -124,7 +125,8 @@ See [Check for breaking SDK changes](/typescript/guide/compare) for the workflow
 | `--baseline <source>` | Document of the SDK in use: JSON/YAML file, `file://` or HTTP(S) URL, or `-` for stdin |
 | `--input <source>` | Document to compare with the baseline; same source types |
 | `--target typescript` | Compare the generated TypeScript declarations |
-| `--config <path>` | Reuse the input, target, selection, and reference settings of a generation TOML file |
+| `--config <path>` | Reuse the input, target, selection, add-on, and reference settings of a generation TOML file |
+| `--with <addon>` | Add-on your SDK is generated with; documents with webhooks or callbacks need `server`; repeatable |
 | `--operation <operationId>` | Compare an exact operation ID; repeatable |
 | `--route <METHOD /path>` | Compare an exact method and OpenAPI path template; repeatable |
 | `--acknowledge <id>` | Accept one breaking change by its reported ID; repeatable |
@@ -141,6 +143,9 @@ combined selection. Without a selection, the command compares every API.
 With `--operation` or `--route`, named clients are left out. An ID or route
 must exist in at least one of the documents.
 
+Webhook and callback handlers, and the types that only they use, are not
+compared. When an SDK contains such handlers, the report says so.
+
 The command accepts the [generation input options](#input-source-options)
 except `--update-ref-lock`. `--input-base` applies to the document read from
 stdin. `--ref-lock` applies to both documents; without it, each local document
@@ -156,6 +161,7 @@ sources; when both documents are remote, they must share one origin.
 | `baseline`, `candidate` | `title`, document `version`, and `openapiVersion` of each document |
 | `summary` | `breaking`, `acknowledged`, `warning`, and `compatible` counts |
 | `changes` | Breaking changes first, then warnings and compatible changes |
+| `notCompared` | `callbacks` and `webhooks` when an SDK contains their handlers; empty otherwise |
 | `unusedAcknowledgements` | `--acknowledge` values that match no breaking change |
 
 Each change contains `id`, `class`, `kind`, `path`, `operations`, and

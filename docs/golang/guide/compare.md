@@ -104,6 +104,30 @@ You can also select APIs with `--operation listTasks` or
 document is reported as `operation-removed`. The selection fails only when
 neither document contains the API.
 
+## Documents with webhooks or callbacks {#handlers}
+
+When a document contains webhooks or callbacks, add `--with server`, as you do
+to generate the SDK. A configuration file that lists `server` in `addons` needs
+no extra option.
+
+```sh
+openapi-sdkgen compat \
+  --baseline ./openapi-old.yaml \
+  --input ./openapi.yaml \
+  --target golang \
+  --with server
+```
+
+`compat` compares the code that calls APIs. It does not compare webhook and
+callback handlers, and the report ends with a reminder:
+
+```text
+Not compared: webhooks of the server add-on
+0 breaking, 0 acknowledged, 0 warning, 0 compatible
+```
+
+Compile your handlers against the updated SDK to find changes that affect them.
+
 ## Check changes in CI {#ci}
 
 The command fails while the report contains a breaking change. When you accept

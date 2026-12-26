@@ -316,19 +316,65 @@ func TestCompatFindsNoChangeInTheSameDocument(t *testing.T) {
 	if err != nil || len(fixtures) == 0 {
 		t.Fatalf("fixtures = %v, %v", fixtures, err)
 	}
-	// These documents check that generation is refused.
-	invalid := []string{"baseline-oas31", "collisions", "diagnostics", "transport-native-headers"}
 	for _, fixture := range fixtures {
 		name := strings.TrimSuffix(filepath.Base(fixture), ".openapi.json")
-		if slices.Contains(invalid, name) {
-			continue
+		if name == "diagnostics" {
+			continue // This document checks that generation is refused.
 		}
 		for _, target := range []string{"golang", "typescript"} {
-			report, err := runCompat(t, "--baseline", fixture, "--input", fixture, "--target", target)
+			report, err := runCompat(t, "--baseline", fixture, "--input", fixture, "--target", target, "--with", "server")
 			if err != nil || len(report.Changes) != 0 || report.Target != target {
 				t.Errorf("%s %s: %v, %#v", target, name, err, report.Changes)
 			}
 		}
+	}
+}
+
+func TestCompatUsesTheAddonsOfGeneration(t *testing.T) {
+	const inbound = `"webhooks":{"placed":{"post":{"requestBody":{"content":{"application/json":{"schema":{"type":"string"}}}},"responses":{"204":{"description":"ok"}}}}},"components":{`
+	directory := t.TempDir()
+	write := func(name, content string) string {
+		path := filepath.Join(directory, name)
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	content := strings.Replace(compatFixture, `"components":{`, inbound, 1)
+	document := write("api.json", content)
+	callback := write("callback.json", strings.Replace(content, `"operationId":"health",`, `"operationId":"health","callbacks":{"done":{"{$request.query.url}":{"post":{"responses":{"204":{"description":"ok"}}}}}},`, 1))
+	handlers := `{"openapi":"3.1.0","info":{"title":"t","version":"1"},"paths":{},` + inbound + `}}`
+	onlyHandlers, changedHandlers := write("handlers.json", handlers), write("changed-handlers.json", strings.Replace(handlers, `"type":"string"`, `"type":"integer"`, 1))
+	removed := write("removed.json", strings.Replace(content, `"/health":{"get":{"operationId":"health"`, `"/status":{"get":{"operationId":"status"`, 1))
+	for _, target := range []string{"golang", "typescript"} {
+		config := write(target+".toml", "source = 'api.json'\ntarget = '"+target+"'\naddons = ['server']\n[selection]\nroutes = ['GET /health']\n")
+		report, err := runCompat(t, "--config", config, "--baseline", document)
+		if err != nil || len(report.Changes) != 0 || !slices.Equal(report.NotCompared, []string{"webhooks"}) {
+			t.Errorf("%s configuration: %v, %#v", target, err, report)
+		}
+		report, err = runCompat(t, "--baseline", document, "--input", callback, "--target", target, "--with", "server")
+		if err != nil || len(report.Changes) != 0 || !slices.Equal(report.NotCompared, []string{"callbacks", "webhooks"}) {
+			t.Errorf("%s flag: %v, %#v", target, err, report)
+		}
+		report, err = runCompat(t, "--baseline", onlyHandlers, "--input", changedHandlers, "--target", target, "--with", "server")
+		if err != nil || len(report.Changes) != 0 || !slices.Equal(report.NotCompared, []string{"webhooks"}) {
+			t.Errorf("%s without operations: %v, %#v", target, err, report)
+		}
+		report, err = runCompat(t, "--config", config, "--baseline", document, "--input", removed)
+		if !errors.Is(err, errReportedChanges) || len(report.Changes) != 1 || report.Changes[0].ID != "operation-removed:GET /health" || !slices.Equal(report.NotCompared, []string{"webhooks"}) {
+			t.Errorf("%s removed route: %v, %#v", target, err, report)
+		}
+		// Without the add-on, generation refuses these documents too.
+		if _, err = runCompat(t, "--baseline", document, "--input", document, "--target", target); err == nil {
+			t.Errorf("%s compared a document that cannot be generated", target)
+		}
+		output, _ := captureCLIOutput(t)
+		if err := run([]string{"compat", "--config", config, "--baseline", document}); err != nil || output.String() != "Not compared: webhooks of the server add-on\n0 breaking, 0 acknowledged, 0 warning, 0 compatible\n" {
+			t.Errorf("%s text = %q, %v", target, output, err)
+		}
+	}
+	if _, err := runCompat(t, "--baseline", document, "--input", document, "--target", "golang", "--with", "worker"); err == nil || !strings.Contains(err.Error(), "unsupported SDK add-on") {
+		t.Errorf("unknown add-on: %v", err)
 	}
 }
 
