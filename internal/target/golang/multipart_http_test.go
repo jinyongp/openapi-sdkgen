@@ -105,16 +105,17 @@ func TestMultipartCloseCancelsPartOpen(t *testing.T){
  result:=make(chan error,1);go func(){_,err:=io.Copy(io.Discard,reader);result<-err}();select{case <-source.opened:case <-time.After(5*time.Second):t.Fatal("part Open not reached")};if err:=reader.Close();err!=nil{t.Fatal(err)}
  select{case err:=<-result:if err==nil{t.Fatal("Close ignored")};case <-time.After(5*time.Second):t.Fatal("Close did not cancel Open")};if source.canceled.Load()!=1{t.Fatal("part Open context not canceled")}
 }
-type slowClosePart struct{opened,started,release chan struct{};closes atomic.Int32}
+type slowClosePart struct{reading,started,release chan struct{};closes atomic.Int32}
 func(*slowClosePart)Metadata()types.BinaryMetadata{return types.BinaryMetadata{}}
-func(source *slowClosePart)Open(context.Context)(io.ReadCloser,error){close(source.opened);return &slowCloseReader{source:source},nil}
-type slowCloseReader struct{source *slowClosePart}
-func(reader *slowCloseReader)Read([]byte)(int,error){<-reader.source.release;return 0,io.ErrClosedPipe}
+func(source *slowClosePart)Open(context.Context)(io.ReadCloser,error){return &slowCloseReader{source:source},nil}
+type slowCloseReader struct{source *slowClosePart;once sync.Once}
+func(reader *slowCloseReader)Read([]byte)(int,error){reader.once.Do(func(){close(reader.source.reading)});<-reader.source.release;return 0,io.ErrClosedPipe}
 func(reader *slowCloseReader)Close()error{reader.source.closes.Add(1);close(reader.source.started);<-reader.source.release;return nil}
 func TestMultipartCloseWaitsForCancellationCleanup(t *testing.T){
- source:=&slowClosePart{opened:make(chan struct{}),started:make(chan struct{}),release:make(chan struct{})};ctx,cancel:=context.WithCancel(context.Background());defer cancel()
+ source:=&slowClosePart{reading:make(chan struct{}),started:make(chan struct{}),release:make(chan struct{})};ctx,cancel:=context.WithCancel(context.Background());defer cancel()
  binary,err:=EncodeMultipart("multipart/mixed",[]MultipartPart{ {Body:types.BinaryFromSource(source)} });if err!=nil{t.Fatal(err)};reader,err:=binary.Open(ctx);if err!=nil{t.Fatal(err)}
- reading:=make(chan error,1);go func(){_,err:=io.Copy(io.Discard,reader);reading<-err}();select{case <-source.opened:case <-time.After(5*time.Second):t.Fatal("part not opened")};cancel();select{case <-source.started:case <-time.After(5*time.Second):t.Fatal("cancel did not close part")}
+ // Open may still be returning; Read proves the part is active before canceling.
+ reading:=make(chan error,1);go func(){_,err:=io.Copy(io.Discard,reader);reading<-err}();select{case <-source.reading:case <-time.After(5*time.Second):t.Fatal("part read never started")};cancel();select{case <-source.started:case <-time.After(5*time.Second):t.Fatal("cancel did not close part")}
  closing:=make(chan error,1);attempt:=make(chan struct{});go func(){close(attempt);closing<-reader.Close()}();<-attempt
  select{case <-closing:close(source.release);t.Fatal("Close returned before active source cleanup finished");case <-time.After(50*time.Millisecond):}
  close(source.release);select{case <-closing:case <-time.After(5*time.Second):t.Fatal("Close did not complete")};select{case <-reading:case <-time.After(5*time.Second):t.Fatal("read did not finish")};if source.closes.Load()!=1{t.Fatal("source closed more than once",source.closes.Load())}
