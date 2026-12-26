@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "version": "0.0.0",
-  "packageManager": "pnpm@12.14.0",
+  "packageManager": "pnpm@12.31.0",
   "engines": {
-    "node": "24.x"
+    "node": "26.x"
   },
   "scripts": {
     "playground:build": "node ./scripts/build-playground.mjs",
@@ -19,13 +19,13 @@
     "docs:format:check": "node ./scripts/format-code-blocks.mjs --check"
   },
   "devDependencies": {
-    "@lucide/vue": "1.59.0",
-    "@sectile/chart": "0.15.7",
-    "@shikijs/langs": "^4.5.0",
-    "@shikijs/themes": "^4.5.0",
-    "fflate": "0.8.3",
-    "shiki": "^4.5.0",
+    "@lucide/vue": "1.96.0",
+    "@sectile/chart": "0.22.0",
+    "@shikijs/langs": "^4.8.2",
+    "@shikijs/themes": "^4.8.2",
+    "fflate": "0.8.4",
+    "shiki": "^4.8.2",
     "vitepress": "^1.6.4",
-    "prettier": "3.9.10"
+    "prettier": "3.10.3"
   }
 }

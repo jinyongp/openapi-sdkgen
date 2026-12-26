@@ -10,23 +10,23 @@
     "typecheck": "tsc --project tsconfig.json --noEmit",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
-    "conformance": "corepack pnpm run typecheck && corepack pnpm run test"
+    "conformance": "pnpm run typecheck && pnpm run test"
   },
   "devDependencies": {
-    "@types/node": "24.19.2",
-    "@vitest/coverage-v8": "5.0.5",
-    "oxfmt": "0.73.0",
-    "oxlint": "1.88.0",
+    "@types/node": "26.6.12",
+    "@vitest/coverage-v8": "5.1.2",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
     "typescript": "7.1.2",
     "typescript-5-7": "npm:typescript@5.7.3",
     "typescript-5-9": "npm:typescript@5.9.3",
     "typescript-6": "npm:typescript@6.0.3",
-    "vite": "8.3.4",
-    "vitest": "5.0.5"
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
   },
   "engines": {
-    "node": "24.x",
+    "node": "26.x",
     "pnpm": "12.x"
   },
-  "packageManager": "pnpm@12.14.0"
+  "packageManager": "pnpm@12.31.0"
 }

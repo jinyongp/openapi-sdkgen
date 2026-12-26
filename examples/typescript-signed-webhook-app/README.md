@@ -4,7 +4,7 @@ A separate sender signs an order event and sends it over HTTP. The receiver veri
 the original bytes before the generated webhook handler validates JSON and records
 the order. The sender uses a generated SDK client to read the resulting order list.
 
-Install Node.js 24, pnpm 12, Bash and the `openapi-sdkgen` CLI. From this directory:
+Install Node.js 26, pnpm 12, Bash and the `openapi-sdkgen` CLI. From this directory:
 
 ```sh
 bash ./setup.sh

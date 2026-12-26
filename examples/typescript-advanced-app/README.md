@@ -3,7 +3,7 @@
 Use a generated client for authorization, pagination, file uploads and error handling
 against a local Widget API. The SDK is generated into `src/generated/widget-sdk/`.
 
-Install the `openapi-sdkgen` CLI, Node.js 24, pnpm 12 and Bash. The example calls `openapi-sdkgen` from `PATH`, as a normal application repository would.
+Install the `openapi-sdkgen` CLI, Node.js 26, pnpm 12 and Bash. The example calls `openapi-sdkgen` from `PATH`, as a normal application repository would.
 
 ## Covered behavior
 

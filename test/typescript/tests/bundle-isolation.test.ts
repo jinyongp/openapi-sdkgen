@@ -1,4 +1,3 @@
-import { gzipSync } from "node:zlib";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -16,7 +15,7 @@ const internalEntry = (module: string) => join(fixtureRoot, "internal", `${modul
 
 type BundleResult = {
   readonly code: string;
-  readonly gzipBytes: number;
+  readonly renderedLength: number;
   readonly modules: readonly string[];
 };
 
@@ -70,7 +69,12 @@ function bundle(name: string, source: string): Promise<BundleResult> {
     if (chunk === undefined) throw new Error("bundle emitted no JavaScript chunk");
     return {
       code: chunk.code,
-      gzipBytes: gzipSync(chunk.code, { level: 9 }).byteLength,
+      // Length before minification, so the comparison does not depend on how
+      // well a minifier or gzip happens to compress either bundle.
+      renderedLength: Object.values(chunk.modules).reduce(
+        (total: number, module): number => total + module.renderedLength,
+        0,
+      ),
       // Parsed/re-exported modules may remain in moduleIds with zero emitted
       // bytes. Ownership isolation concerns code that survived tree shaking.
       modules: Object.entries(chunk.modules)
@@ -217,7 +221,7 @@ describe("generated public entry bundle isolation", () => {
       expect(modules, bundleEvidence(result!)).not.toContain(excluded);
     expect(result!.code).not.toContain("multipart response");
     expect(result!.code).not.toContain("XML document");
-    expect(result!.gzipBytes).toBeLessThan(results.rootClient!.gzipBytes);
+    expect(result!.renderedLength).toBeLessThan(results.rootClient!.renderedLength);
   });
 
   it("keeps the sort constant independent", () => {

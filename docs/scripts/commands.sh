@@ -8,7 +8,8 @@ if [[ "$command" == help || "$command" == --help || "${1:-}" == --help ]]; then
   exit 0
 fi
 require_system_node
-pnpm_docs() { corepack pnpm --dir "$ROOT/docs" "$@"; }
+select_pnpm "$ROOT/docs"
+pnpm_docs() { "${PNPM[@]}" --dir "$ROOT/docs" "$@"; }
 case "$command" in
   install) run_step 'Documentation dependencies' pnpm_docs install --frozen-lockfile "$@" ;;
   lock) run_step 'Documentation lockfile' pnpm_docs install --lockfile-only "$@" ;;
@@ -23,6 +24,6 @@ case "$command" in
     run_step 'Documentation tool tests' pnpm_docs run docs:validate:test
     ;;
   dev|preview)
-    run_live diagnostic "documentation $command" corepack pnpm --dir "$ROOT/docs" run "docs:$command" --host 127.0.0.1 --port "${DOCS_PORT:-4173}" --strictPort "$@" ;;
+    run_live diagnostic "documentation $command" "${PNPM[@]}" --dir "$ROOT/docs" run "docs:$command" --host 127.0.0.1 --port "${DOCS_PORT:-4173}" --strictPort "$@" ;;
   *) script_error "unknown documentation command: $command"; exit 2 ;;
 esac

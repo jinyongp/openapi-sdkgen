@@ -448,8 +448,8 @@ try {
     );
     if (name === "typescript-ai-streaming-app")
       run(
-        "corepack",
-        ["pnpm@12.14.0", "install", "--frozen-lockfile"],
+        "npx",
+        ["--yes", "pnpm@12.31.0", "install", "--frozen-lockfile"],
         directory,
       );
     else await symlink(tooling, resolve(directory, "node_modules"), "dir");

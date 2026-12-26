@@ -63,15 +63,14 @@ export type PaginateInput<
   CursorName extends string = "cursor",
   OffsetName extends string = "offset",
 > = Profile extends "both"
-  ?
-      | (Omit<Input, "query"> & {
-          readonly mode: "cursor";
-          readonly query: WithoutQueryControl<QueryInput<Input>, OffsetName>;
-        })
-      | (Omit<Input, "query"> & {
-          readonly mode: "offset";
-          readonly query: WithoutQueryControl<QueryInput<Input>, CursorName>;
-        })
+  ? | (Omit<Input, "query"> & {
+        readonly mode: "cursor";
+        readonly query: WithoutQueryControl<QueryInput<Input>, OffsetName>;
+      })
+    | (Omit<Input, "query"> & {
+        readonly mode: "offset";
+        readonly query: WithoutQueryControl<QueryInput<Input>, CursorName>;
+      })
   : Input & { readonly mode?: never };
 
 /** Requires pagination options only when the operation contract requires them. */

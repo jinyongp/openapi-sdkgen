@@ -8,7 +8,7 @@ if [[ "${1:-}" == --help ]]; then
   exit 0
 fi
 require_system_node
-PNPM_VERSION="12.14.0"
+PNPM_VERSION="12.31.0"
 package_dir="$ROOT/npm"
 node - "$package_dir/package.json" <<'NODE'
 const fs = require("node:fs");
@@ -41,7 +41,7 @@ done
 temporary="$(mktemp -d "${TMPDIR:-/tmp}/openapi-sdkgen-npm-source-check.XXXXXX")"
 trap 'rm -rf "$temporary"' EXIT
 store="${npm_config_store_dir:-$ROOT/.tmp/pnpm-store}"
-run_step 'pack npm source distribution' corepack "pnpm@$PNPM_VERSION" --dir "$package_dir" --config.store-dir="$store" pack --pack-destination "$temporary"
+run_step 'pack npm source distribution' npx --yes "pnpm@$PNPM_VERSION" --dir "$package_dir" --config.store-dir="$store" pack --pack-destination "$temporary"
 
 tarball="$(find "$temporary" -maxdepth 1 -name '*.tgz' -print -quit)"
 if [[ -z "$tarball" ]]; then

@@ -1,6 +1,6 @@
 # TypeScript webhook receiver
 
-Install the `openapi-sdkgen` CLI, Node.js 24, pnpm 12 and Bash. Run from this directory:
+Install the `openapi-sdkgen` CLI, Node.js 26, pnpm 12 and Bash. Run from this directory:
 
 ```sh
 bash ./setup.sh

@@ -24,7 +24,7 @@ for supported behavior and mapping limits.
 
 ## Run
 
-Install `openapi-sdkgen`, Node.js 24, pnpm 12 and Bash. The CLI is resolved from
+Install `openapi-sdkgen`, Node.js 26, pnpm 12 and Bash. The CLI is resolved from
 `PATH`, exactly as it would be in a normal application repository.
 
 ```sh

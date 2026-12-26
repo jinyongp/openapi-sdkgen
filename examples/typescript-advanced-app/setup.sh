@@ -9,5 +9,5 @@ rm -rf "$directory/src/generated/widget-sdk"
   --input "$directory/openapi.json" \
   --target typescript \
   --output "$directory/src/generated/widget-sdk"
-corepack pnpm@12.14.0 --dir "$directory" install --frozen-lockfile
-corepack pnpm@12.14.0 --dir "$directory" run build
+npx --yes pnpm@12.31.0 --dir "$directory" install --frozen-lockfile
+npx --yes pnpm@12.31.0 --dir "$directory" run build

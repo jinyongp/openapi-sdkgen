@@ -4,7 +4,7 @@ Submit a background job, watch progress and save a CSV report using a generated
 TypeScript client. A second job demonstrates cancellation. The server reads
 `orders.json` and aggregates October orders by region.
 
-Install the `openapi-sdkgen` CLI, Node.js 24, pnpm 12 and Bash. From this directory:
+Install the `openapi-sdkgen` CLI, Node.js 26, pnpm 12 and Bash. From this directory:
 
 ```sh
 bash ./setup.sh

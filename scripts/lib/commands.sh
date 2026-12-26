@@ -156,7 +156,14 @@ require_system_node() {
   fi
 }
 ts_node() { require_system_node || return $?; (cd "$TYPESCRIPT_ROOT" && "$@"); }
+# Node 25+ ships without Corepack, so npx runs the pnpm pinned by packageManager.
+select_pnpm() {
+  local spec
+  spec="$(node -p 'require(process.argv[1]).packageManager' "$1/package.json")" || return $?
+  PNPM=(npx --yes "$spec")
+}
 ts_pnpm() {
   require_system_node || return $?
-  (cd "$TYPESCRIPT_ROOT" && corepack pnpm "$@")
+  select_pnpm "$TYPESCRIPT_ROOT" || return $?
+  (cd "$TYPESCRIPT_ROOT" && "${PNPM[@]}" "$@")
 }

@@ -5,4 +5,5 @@ if [[ "${1:-}" == --help ]]; then
   echo 'playground.sh: builds the WASM generator, checks both source targets, ZIP contents and an offline Go HTTP consumer' >&2
   exit 0
 fi
-run_step 'Playground WASM generation and ZIP' corepack pnpm --dir "$ROOT/docs" run playground:test
+select_pnpm "$ROOT/docs"
+run_step 'Playground WASM generation and ZIP' "${PNPM[@]}" --dir "$ROOT/docs" run playground:test

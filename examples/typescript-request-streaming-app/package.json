@@ -8,11 +8,11 @@
     "client": "node dist/client.js"
   },
   "devDependencies": {
-    "@types/node": "24.19.2",
+    "@types/node": "26.6.12",
     "typescript": "7.1.2"
   },
   "engines": {
-    "node": "24.x",
+    "node": "26.x",
     "pnpm": "12.x"
   }
 }

@@ -5,7 +5,7 @@ includes a local API server and a separate SDK consumer.
 
 ## Run
 
-You need the `openapi-sdkgen` CLI on `PATH`, Node.js 24, pnpm 12 and Bash.
+You need the `openapi-sdkgen` CLI on `PATH`, Node.js 26, pnpm 12 and Bash.
 From this directory:
 
 ```sh

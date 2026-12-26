@@ -4,7 +4,7 @@ Upload `contacts.json` through the generated SDK. A separate HTTP server convert
 its JSON array into one contact per NDJSON line; the client saves `contacts.ndjson`.
 The server takes each contact's `name` and `email`; other fields are omitted.
 
-Install Node.js 24, pnpm 12, Bash and the `openapi-sdkgen` CLI. From this directory:
+Install Node.js 26, pnpm 12, Bash and the `openapi-sdkgen` CLI. From this directory:
 
 ```sh
 bash ./setup.sh
