@@ -215,8 +215,12 @@ Replanning the same source and channel reuses its existing tag; ambiguous bindin
 pushed by the dispatch command. Bump policy is configured in
 `.github/releaseway.yml`; release notes use Releaseway standard.
 
-Releaseway Actions v0.8.0, npm Actions v0.8.0 and Homebrew Actions v0.5.3 are
-pinned by immutable commit SHA. npm receives the exact `release-tag`, including
+Releaseway Actions v0.9.1, npm Actions v0.10.1 and Homebrew Actions v0.7.1 are
+pinned by immutable commit SHA. Dependabot moves them in one pull request.
+When the Homebrew formula validation or push fails, rerun the `generate` job of
+`publish-homebrew`, which also reruns its dependents, or all jobs. Homebrew
+Actions rejects "Re-run failed jobs" there because every platform must validate
+a formula generated in the same attempt. npm receives the exact `release-tag`, including
 when multiple stable/prerelease tags share a source. Preparation, tag creation,
 GitHub publication and npm retain their operation diagnostics as separate
 artifacts on controlled success/failure. These diagnostics do not authorize a

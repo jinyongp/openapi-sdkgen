@@ -50,7 +50,7 @@ jobs:
           persist-credentials: false
       - id: existing
         if: github.ref_type == 'tag'
-        uses: releaseway/actions/prepare@b6f17f2ffe2c8fd92bdf6be4729e1e56d151bef3 # v0.8.0
+        uses: releaseway/actions/prepare@d0ffa47210620ca523305888b68af27baec5242d # v0.9.1
         with:
           mode: resolve
           allow-prerelease: "true"
@@ -61,11 +61,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B .github/scripts/release_ci.py
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: github.event_name == 'push' || inputs.mode == 'release' || inputs.tag != ''
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: github.event_name == 'push' || inputs.mode == 'release' || inputs.tag != ''
         with:
           node-version-file: .node-version
@@ -75,7 +75,7 @@ jobs:
         run: bash scripts/release/check.sh
       - id: release
         if: github.ref_type != 'tag'
-        uses: releaseway/actions/prepare@b6f17f2ffe2c8fd92bdf6be4729e1e56d151bef3 # v0.8.0
+        uses: releaseway/actions/prepare@d0ffa47210620ca523305888b68af27baec5242d # v0.9.1
         with:
           mode: plan
           prerelease-id: ${{ inputs.prerelease-id }}
@@ -130,7 +130,7 @@ jobs:
           fetch-depth: 0
       - name: Tag the verified source without changing main
         id: release
-        uses: releaseway/actions/prepare@b6f17f2ffe2c8fd92bdf6be4729e1e56d151bef3 # v0.8.0
+        uses: releaseway/actions/prepare@d0ffa47210620ca523305888b68af27baec5242d # v0.9.1
         with:
           mode: resume
           plan-path: ${{ runner.temp }}/release-plan/release-plan.json
@@ -166,7 +166,7 @@ jobs:
           fetch-depth: 0
       - name: Publish npm package through Releaseway
         id: npm
-        uses: releaseway/npm-actions@c61fca168e342a622406ef7ee85a27c3a51e8de6 # v0.8.0
+        uses: releaseway/npm-actions@3e04daa3d970c88bd21af16ac397975d8c5e08cf # v0.10.1
         with:
           release-tag: ${{ needs.prepare-release.outputs.tag }}
       - name: Preserve npm diagnostics
@@ -191,7 +191,7 @@ jobs:
   publish-homebrew:
     name: Publish Homebrew formula
     needs: [prepare-release, publish-github-release]
-    uses: releaseway/homebrew-actions/.github/workflows/publish.yml@7e351bd4f3ea1aa0070e4d6556bb5130df2401e6 # v0.5.3
+    uses: releaseway/homebrew-actions/.github/workflows/publish.yml@f9e9f634da419d5182560689c338367580091ff0 # v0.7.1
     permissions:
       contents: read
     with:
@@ -247,7 +247,7 @@ jobs:
             done
           done
           echo 'build=false' >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: steps.assets.outputs.build == 'true'
         with:
           go-version-file: go.mod
@@ -266,7 +266,7 @@ jobs:
           (cd dist && sha256sum install.sh install.ps1 >> checksums.txt)
       - name: Publish immutable GitHub Release
         id: publication
-        uses: releaseway/actions@b6f17f2ffe2c8fd92bdf6be4729e1e56d151bef3 # v0.8.0
+        uses: releaseway/actions@d0ffa47210620ca523305888b68af27baec5242d # v0.9.1
         with:
           tag: ${{ needs.prepare-release.outputs.tag }}
           commit: ${{ needs.prepare-release.outputs.commit }}
@@ -299,7 +299,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.prepare-release.outputs.commit }}
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Verify the published installer and generate a Go consumer
@@ -369,7 +369,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.prepare-release.outputs.commit }}
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Install and verify the published Homebrew formula

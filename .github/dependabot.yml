@@ -5,17 +5,13 @@ updates:
     schedule:
       interval: weekly
     groups:
+      # The wildcard also covers subpaths such as releaseway/actions/prepare, so
+      # one pull request moves every pin of a release tool together.
       releaseway:
         patterns:
-          - releaseway/actions
-          - releaseway/npm-actions
-          - releaseway/homebrew-actions/.github/workflows/check.yml
-          - releaseway/homebrew-actions/.github/workflows/publish.yml
+          - "releaseway/*"
       github-actions:
         patterns:
           - "*"
         exclude-patterns:
-          - releaseway/actions
-          - releaseway/npm-actions
-          - releaseway/homebrew-actions/.github/workflows/check.yml
-          - releaseway/homebrew-actions/.github/workflows/publish.yml
+          - "releaseway/*"
