@@ -43,7 +43,8 @@ type compatReport struct {
 	Candidate     inspectDocument `json:"candidate"`
 	Summary       compatSummary   `json:"summary"`
 	Changes       []compatChange  `json:"changes"`
-	// NotCompared names the server contracts that the report leaves out.
+	// NotCompared is always empty since handlers are compared. The first version
+	// of this report declares the field.
 	NotCompared []string `json:"notCompared"`
 	// UnusedAcknowledgements lists accepted IDs that no longer match a change.
 	UnusedAcknowledgements []string `json:"unusedAcknowledgements"`
@@ -101,7 +102,7 @@ func writeCompatHelp(flags *commandFlagSet) error {
 			`openapi-sdkgen compat --baseline ./openapi-old.yaml --input ./openapi.yaml --target typescript`,
 			`openapi-sdkgen compat --baseline ./openapi-old.yaml --config ./sdkgen.toml --format json`,
 		},
-		Footer: "Changes are breaking, warning, or compatible for the selected target. The command\nfails when it reports a breaking change that is not acknowledged. It does not generate or\nupdate an SDK. Named clients in a configuration are compared as one combined selection.\nThe report covers client code and names the server contracts that it leaves out.",
+		Footer: "Changes are breaking, warning, or compatible for the selected target. The command\nfails when it reports a breaking change that is not acknowledged. It does not generate or\nupdate an SDK. Named clients in a configuration are compared as one combined selection.\nWith the server add-on, the report also covers webhook and callback handlers.",
 	})
 }
 
@@ -188,11 +189,11 @@ func compatWithRegistries(args []string, runtime generationRuntime, registries c
 	if err != nil {
 		return err
 	}
-	result, err := comparer.ComparePlans(baseline, candidate)
+	changes, err := comparer.ComparePlans(baseline, candidate)
 	if err != nil {
 		return internalFailure("internal "+target.Name()+" comparison failure", err)
 	}
-	report := newCompatReport(target.Name(), before.Document, after.Document, result, options.acknowledged)
+	report := newCompatReport(target.Name(), before.Document, after.Document, changes, options.acknowledged)
 	if err := writeCompatReport(standardOutput, report, *options.format); err != nil {
 		return err
 	}
@@ -338,10 +339,7 @@ func (comparison compatComparison) prepare(name string, compiled compiler.Result
 		options.Golang = &canonical
 	}
 	if selected {
-		if len(routes) == 0 {
-			return generator.Plan{}, nil
-		}
-		options.Selection = &generator.Selection{Routes: routes}
+		options.Selection = &generator.Selection{Routes: routes, None: len(routes) == 0}
 	}
 	prepared, err := comparison.runtime.prepare(comparison.target, compiled, options)
 	if err != nil {
@@ -369,13 +367,13 @@ func (comparison compatComparison) blocked(name string, values []diagnostic.Diag
 	return fmt.Errorf("the --%s document cannot be generated", name)
 }
 
-func newCompatReport(target string, baseline, candidate *ir.Document, comparison generator.Comparison, acknowledged []string) compatReport {
+func newCompatReport(target string, baseline, candidate *ir.Document, changes []generator.Change, acknowledged []string) compatReport {
 	summary := func(document *ir.Document) inspectDocument {
 		return inspectDocument{Title: document.Title, Version: document.ContractVersion, OpenAPIVersion: document.OpenAPIVersion}
 	}
-	report := compatReport{SchemaVersion: 1, Target: target, Baseline: summary(baseline), Candidate: summary(candidate), Changes: make([]compatChange, 0, len(comparison.Changes)), NotCompared: comparison.NotCompared, UnusedAcknowledgements: []string{}}
+	report := compatReport{SchemaVersion: 1, Target: target, Baseline: summary(baseline), Candidate: summary(candidate), Changes: make([]compatChange, 0, len(changes)), NotCompared: []string{}, UnusedAcknowledgements: []string{}}
 	used := make(map[string]bool)
-	for _, change := range comparison.Changes {
+	for _, change := range changes {
 		item := compatChange{ID: change.ID(), Change: change}
 		switch change.Class {
 		case generator.ChangeBreaking:
@@ -440,9 +438,6 @@ func writeCompatReport(output io.Writer, report compatReport, format string) err
 	}
 	for _, id := range report.UnusedAcknowledgements {
 		fmt.Fprintf(&text, "Unused acknowledgement: %s\n", safeInspectCell(id))
-	}
-	if len(report.NotCompared) > 0 {
-		fmt.Fprintf(&text, "Not compared: %s of the server add-on\n", strings.Join(report.NotCompared, " and "))
 	}
 	fmt.Fprintf(&text, "%d breaking, %d acknowledged, %d warning, %d compatible\n", report.Summary.Breaking, report.Summary.Acknowledged, report.Summary.Warning, report.Summary.Compatible)
 	_, err := io.WriteString(output, text.String())

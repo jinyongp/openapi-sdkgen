@@ -355,7 +355,8 @@ func (Generator) PrepareWithCoverage(document *ir.Document, options generator.Op
 		}
 	}
 	if !diagnostic.HasErrors(diagnostics) {
-		if !hasMeaningfulEntrySurface(plan) {
+		withoutOperations := options.Selection != nil && options.Selection.None
+		if !withoutOperations && !hasMeaningfulEntrySurface(plan) {
 			diagnostics = append(diagnostics, noMeaningfulEntrySurfaceDiagnostic(plan.document, plan.ownership))
 			plan.modules = nil
 		}

@@ -142,8 +142,8 @@ openapi-sdkgen compat [options]
 없으면 모든 API를 비교합니다. `--operation`이나 `--route`를 지정하면 이름 있는 클라이언트의
 선택은 쓰지 않습니다. 지정한 ID나 경로는 두 문서 중 적어도 하나에 있어야 합니다.
 
-웹훅·콜백 핸들러와 핸들러에서만 쓰는 타입은 비교하지 않습니다. SDK에 핸들러가 있으면
-보고서에 비교하지 않았다고 표시합니다.
+추가 기능 `server`를 쓰면 [웹훅과 콜백 핸들러](/ko/typescript/guide/compare#handlers)도
+비교합니다. 웹훅은 항상 비교하고, 콜백은 선택한 API의 콜백만 비교합니다.
 
 `--update-ref-lock`을 제외한 [생성 입력 옵션](#input-source-options)을 사용할 수 있습니다.
 `--input-base`는 표준 입력으로 읽은 문서에 적용합니다. `--ref-lock`은 두 문서에 함께
@@ -159,13 +159,14 @@ HTTP(S) 문서에만 적용하며, 두 문서가 모두 원격이면 출처(orig
 | `baseline`, `candidate` | 각 문서의 `title`, `version`, `openapiVersion` |
 | `summary` | `breaking`, `acknowledged`, `warning`, `compatible` 개수 |
 | `changes` | `breaking`, `warning`, `compatible` 순으로 정렬된 변경 |
-| `notCompared` | SDK에 콜백이나 웹훅 핸들러가 있으면 `callbacks`, `webhooks`. 없으면 빈 배열 |
+| `notCompared` | 항상 빈 배열. 핸들러를 비교하지 않는 1.5.1 버전에서는 `callbacks`, `webhooks`가 들어감 |
 | `unusedAcknowledgements` | 해당하는 `breaking` 변경이 없는 `--acknowledge` 값 |
 
 각 변경에는 `id`, `class`, `kind`, `path`, `operations`, `acknowledged`가 들어갑니다.
 `id`는 `kind`와 `path`를 콜론으로 이은 값입니다. `operations`의 각 항목에는 `route`가 있고,
-문서에 선언되어 있으면 `operationId`도 있습니다. `baseline`과 `candidate`에는 이전 선언과
-새 선언이 들어가며, 선언이 없는 쪽은 생략합니다.
+문서에 선언되어 있으면 `operationId`도 있습니다. `route`는 API의 메서드와 경로입니다. 웹훅과
+콜백은 `#/webhooks/todoCompleted/post`처럼 문서 안의 위치로 표시합니다. `baseline`과
+`candidate`에는 이전 선언과 새 선언이 들어가며, 선언이 없는 쪽은 생략합니다.
 
 받아들이지 않은 `breaking` 변경이 있거나 문서를 읽고 비교할 수 없으면 0이 아닌 종료 코드를
 반환합니다. 표준 출력에는 보고서만 출력합니다.

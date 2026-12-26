@@ -359,9 +359,15 @@ whole, the models that both sides still use are compared too, so that the
 replacement hides no other change. Nothing is written to the output directory.
 
 `compat` prepares both plans with the add-ons of generation, because a document
-with webhooks or callbacks has no plan without the server add-on. Declarations
-of the server add-on are not compared. `Comparison.NotCompared` names the
-receive contracts of either plan, so that the report shows this limit.
+with webhooks or callbacks has no plan without the server add-on. Handlers of
+that add-on are compared with the same type rules in the other direction: user
+code reads their input and builds their responses. They match by their place in
+the document, where a callback stays with its operation. A renamed webhook then
+matches by its operation ID, and a Go callback by its declared name. The JSON
+pointer of a handler takes the place of a route in the report. The TypeScript
+target compares handlers separately, because one component can be read by a
+handler and sent by a client. When a document has lost every selected operation,
+`Selection.None` still prepares its handlers.
 
 ## Generated-output publication
 

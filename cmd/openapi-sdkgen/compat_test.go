@@ -287,27 +287,33 @@ func TestCompatClassifiesGeneratedDeclarations(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			baseline, candidate := writeEditedDocuments(t, cmp.Or(test.fixture, compatFixture), test.edit...)
 			for target, expected := range map[string][]string{"golang": test.golang, "typescript": test.typescript} {
-				report, err := runCompat(t, "--baseline", baseline, "--input", candidate, "--target", target)
-				var changes []string
-				breaking := false
-				for _, change := range report.Changes {
-					changes = append(changes, string(change.Class)+" "+change.ID)
-					breaking = breaking || change.Class == "breaking"
-					if len(change.Operations) == 0 {
-						t.Errorf("%s: %s names no operation", target, change.ID)
-					}
-					if change.Baseline == change.Candidate {
-						t.Errorf("%s: %s shows the same declaration twice: %q", target, change.ID, change.Baseline)
-					}
-				}
-				if !slices.Equal(changes, expected) {
-					t.Errorf("%s changes:\n%s\nwant:\n%s", target, strings.Join(changes, "\n"), strings.Join(expected, "\n"))
-				}
-				if errors.Is(err, errReportedChanges) != breaking || err != nil && !breaking {
-					t.Errorf("%s: error = %v with breaking = %v", target, err, breaking)
-				}
+				checkCompatChanges(t, expected, "--baseline", baseline, "--input", candidate, "--target", target)
 			}
 		})
+	}
+}
+
+// checkCompatChanges compares the class and ID of every reported change.
+func checkCompatChanges(t *testing.T, expected []string, args ...string) {
+	t.Helper()
+	report, err := runCompat(t, args...)
+	var changes []string
+	breaking := false
+	for _, change := range report.Changes {
+		changes = append(changes, string(change.Class)+" "+change.ID)
+		breaking = breaking || change.Class == "breaking"
+		if len(change.Operations) == 0 {
+			t.Errorf("%s: %s names no operation", report.Target, change.ID)
+		}
+		if change.Baseline == change.Candidate {
+			t.Errorf("%s: %s shows the same declaration twice: %q", report.Target, change.ID, change.Baseline)
+		}
+	}
+	if !slices.Equal(changes, expected) {
+		t.Errorf("%s changes:\n%s\nwant:\n%s", report.Target, strings.Join(changes, "\n"), strings.Join(expected, "\n"))
+	}
+	if errors.Is(err, errReportedChanges) != breaking || err != nil && !breaking {
+		t.Errorf("%s: error = %v with breaking = %v", report.Target, err, breaking)
 	}
 }
 
@@ -345,32 +351,22 @@ func TestCompatUsesTheAddonsOfGeneration(t *testing.T) {
 	callback := write("callback.json", strings.Replace(content, `"operationId":"health",`, `"operationId":"health","callbacks":{"done":{"{$request.query.url}":{"post":{"responses":{"204":{"description":"ok"}}}}}},`, 1))
 	handlers := `{"openapi":"3.1.0","info":{"title":"t","version":"1"},"paths":{},` + inbound + `}}`
 	onlyHandlers, changedHandlers := write("handlers.json", handlers), write("changed-handlers.json", strings.Replace(handlers, `"type":"string"`, `"type":"integer"`, 1))
-	removed := write("removed.json", strings.Replace(content, `"/health":{"get":{"operationId":"health"`, `"/status":{"get":{"operationId":"status"`, 1))
+	// The selected route disappears together with a webhook change.
+	removed := write("removed.json", strings.NewReplacer(`"/health":{"get":{"operationId":"health"`, `"/status":{"get":{"operationId":"status"`, `"application/json":{"schema":{"type":"string"}}`, `"application/json":{"schema":{"type":"integer"}}`).Replace(content))
+	bodyChanged := map[string]string{"golang": "breaking type-changed:models.WebhookPlacedPostBody", "typescript": "breaking type-changed:#/webhooks/placed/post context.body"}
+	removedChanges := map[string][]string{
+		"golang":     {"breaking operation-removed:GET /health", bodyChanged["golang"]},
+		"typescript": {bodyChanged["typescript"], "breaking operation-removed:GET /health"},
+	}
 	for _, target := range []string{"golang", "typescript"} {
 		config := write(target+".toml", "source = 'api.json'\ntarget = '"+target+"'\naddons = ['server']\n[selection]\nroutes = ['GET /health']\n")
-		report, err := runCompat(t, "--config", config, "--baseline", document)
-		if err != nil || len(report.Changes) != 0 || !slices.Equal(report.NotCompared, []string{"webhooks"}) {
-			t.Errorf("%s configuration: %v, %#v", target, err, report)
-		}
-		report, err = runCompat(t, "--baseline", document, "--input", callback, "--target", target, "--with", "server")
-		if err != nil || len(report.Changes) != 0 || !slices.Equal(report.NotCompared, []string{"callbacks", "webhooks"}) {
-			t.Errorf("%s flag: %v, %#v", target, err, report)
-		}
-		report, err = runCompat(t, "--baseline", onlyHandlers, "--input", changedHandlers, "--target", target, "--with", "server")
-		if err != nil || len(report.Changes) != 0 || !slices.Equal(report.NotCompared, []string{"webhooks"}) {
-			t.Errorf("%s without operations: %v, %#v", target, err, report)
-		}
-		report, err = runCompat(t, "--config", config, "--baseline", document, "--input", removed)
-		if !errors.Is(err, errReportedChanges) || len(report.Changes) != 1 || report.Changes[0].ID != "operation-removed:GET /health" || !slices.Equal(report.NotCompared, []string{"webhooks"}) {
-			t.Errorf("%s removed route: %v, %#v", target, err, report)
-		}
+		checkCompatChanges(t, nil, "--config", config, "--baseline", document)
+		checkCompatChanges(t, []string{"compatible operation-added:#/paths/~1health/get/callbacks/done/{$request.query.url}/post"}, "--baseline", document, "--input", callback, "--target", target, "--with", "server")
+		checkCompatChanges(t, []string{bodyChanged[target]}, "--baseline", onlyHandlers, "--input", changedHandlers, "--target", target, "--with", "server")
+		checkCompatChanges(t, removedChanges[target], "--config", config, "--baseline", document, "--input", removed)
 		// Without the add-on, generation refuses these documents too.
-		if _, err = runCompat(t, "--baseline", document, "--input", document, "--target", target); err == nil {
+		if _, err := runCompat(t, "--baseline", document, "--input", document, "--target", target); err == nil {
 			t.Errorf("%s compared a document that cannot be generated", target)
-		}
-		output, _ := captureCLIOutput(t)
-		if err := run([]string{"compat", "--config", config, "--baseline", document}); err != nil || output.String() != "Not compared: webhooks of the server add-on\n0 breaking, 0 acknowledged, 0 warning, 0 compatible\n" {
-			t.Errorf("%s text = %q, %v", target, output, err)
 		}
 	}
 	if _, err := runCompat(t, "--baseline", document, "--input", document, "--target", "golang", "--with", "worker"); err == nil || !strings.Contains(err.Error(), "unsupported SDK add-on") {

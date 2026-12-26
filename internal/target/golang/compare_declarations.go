@@ -121,6 +121,12 @@ func (declaration *comparedDeclaration) methodUses(request bool) []comparedUse {
 	for _, name := range sortedKeys(declaration.methods) {
 		uses = append(uses, declaration.methods[name].uses(request || operation, request && !operation)...)
 	}
+	// Only its constructors name the types behind the response of a handler.
+	if isHandlerPackage(declaration.packageName()) {
+		for _, name := range sortedKeys(declaration.constructors) {
+			uses = append(uses, declaration.constructors[name].uses(request, request)...)
+		}
+	}
 	return uses
 }
 
@@ -128,17 +134,24 @@ func (declaration *comparedDeclaration) methodUses(request bool) []comparedUse {
 // It reads the source that emission publishes, before private files are packed.
 type declarationSet struct {
 	types map[string]*comparedDeclaration
+	// registrations holds the documentation of the functions that register a
+	// handler.
+	registrations map[string]string
 	// behind caches the declarations that each declaration names.
 	behind map[declaredUse][]declaredUse
 }
 
 func newDeclarationSet(plan sourcePlan) (*declarationSet, error) {
-	result := &declarationSet{types: make(map[string]*comparedDeclaration), behind: make(map[declaredUse][]declaredUse)}
+	result := &declarationSet{types: make(map[string]*comparedDeclaration), registrations: make(map[string]string), behind: make(map[declaredUse][]declaredUse)}
 	renderer := fileRenderer{}
 	var files []*ast.File
 	for _, file := range plan.Files {
-		directory := path.Dir(file.Path)
-		if directory != "models" && directory != "internal/operations" || path.Ext(file.Path) != ".go" || strings.HasPrefix(file.Template, "runtime/") || file.Source != "" {
+		switch path.Dir(file.Path) {
+		case "models", "internal/operations", "server/webhooks", "server/callbacks":
+		default:
+			continue
+		}
+		if path.Ext(file.Path) != ".go" || strings.HasPrefix(file.Template, "runtime/") || file.Source != "" {
 			continue
 		}
 		content, err := renderer.render(file)
@@ -258,11 +271,14 @@ func (set *declarationSet) addFunction(reader typeReader, function *ast.FuncDecl
 		}
 		return
 	}
-	if reader.packageName != "models" || len(value.results) == 0 {
+	if reader.packageName != "models" && !isHandlerPackage(reader.packageName) || len(value.results) == 0 {
 		return
 	}
 	owner := set.types[value.results[0].String()]
 	if owner == nil {
+		if isHandlerPackage(reader.packageName) {
+			set.registrations[reader.packageName+"."+name] = value.documentation
+		}
 		return
 	}
 	// Generated codecs exist for every model. Only functions that select a

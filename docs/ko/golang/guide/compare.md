@@ -113,15 +113,34 @@ openapi-sdkgen compat \
   --with server
 ```
 
-`compat`은 API를 호출하는 코드를 비교합니다. 웹훅과 콜백 핸들러는 비교하지 않으며, 보고서
-끝에 이를 알려줍니다.
+이제 보고서에 웹훅과 콜백 핸들러의 변경도 나옵니다. 다음은 새 문서에서 웹훅의 `completed`
+필드가 `status`로 바뀐 예입니다.
 
 ```text
-Not compared: webhooks of the server add-on
-0 breaking, 0 acknowledged, 0 warning, 0 compatible
+BREAKING field-removed:models.WebhookTodoCompletedPostBody.Completed
+  #/webhooks/todoCompleted/post
+  - bool
+
+COMPATIBLE field-added:models.WebhookTodoCompletedPostBody.Status
+  #/webhooks/todoCompleted/post
+  + string
+
+1 breaking, 0 acknowledged, 0 warning, 1 compatible
 ```
 
-핸들러에 영향을 주는 변경은 업데이트한 SDK로 핸들러 코드를 컴파일해서 확인하세요.
+웹훅과 콜백을 받을 URL은 애플리케이션에서 정하므로, 보고서에는 URL 대신 문서 안의 위치가
+표시됩니다.
+
+핸들러는 요청을 읽고 응답을 만듭니다. API를 호출할 때와 방향이 반대라서 다음과 같이
+분류합니다.
+
+- 요청 필드가 추가되면 `compatible`, 사라지거나 선택 항목이 되면 `breaking`
+- 선택 응답 필드가 추가되면 `compatible`, 필수 응답 필드가 추가되면 `breaking`
+- 선언된 응답이 사라지면 해당 생성자도 없어지므로 `breaking`
+- 요청을 보내는 쪽에 전에는 없어도 되던 인증 정보가 필요해지면 `breaking`
+
+비교할 API를 고르면 콜백은 그 API의 콜백과 거기서 참조하는 공용 콜백만 비교합니다. 웹훅은
+항상 비교합니다.
 
 ## CI에서 확인하기 {#ci}
 

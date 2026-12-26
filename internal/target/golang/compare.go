@@ -13,14 +13,14 @@ import (
 // ComparePlans reports how the declarations of two generated Go SDKs differ.
 // Go types are nominal, so a field that names another type is a change even
 // when both types have the same fields.
-func (Generator) ComparePlans(baseline, candidate generator.Plan) (generator.Comparison, error) {
+func (Generator) ComparePlans(baseline, candidate generator.Plan) ([]generator.Change, error) {
 	before, err := newComparedSDK(baseline)
 	if err != nil {
-		return generator.Comparison{}, err
+		return nil, err
 	}
 	after, err := newComparedSDK(candidate)
 	if err != nil {
-		return generator.Comparison{}, err
+		return nil, err
 	}
 	matches, changes := generator.MatchOperations(before.calls, after.calls)
 	comparison := declarationComparison{
@@ -35,8 +35,13 @@ func (Generator) ComparePlans(baseline, candidate generator.Plan) (generator.Com
 		comparison.operation(previous, current)
 	}
 	comparison.errors(before.errors, after.errors, baselineRoutes)
-	if len(before.operations) == 0 && len(before.inbound) == 0 {
-		comparison.models()
+	handlers, handlerChanges := generator.MatchOperations(handlerCalls(before.handlers, nil), handlerCalls(after.handlers, baselineRoutes))
+	changes = append(changes, handlerChanges...)
+	for _, match := range handlers {
+		comparison.handler(before.handlers[match.Baseline], after.handlers[match.Candidate])
+	}
+	if len(before.operations) == 0 {
+		comparison.models(before.handlers)
 	}
 	for len(comparison.pending) != 0 {
 		pair := comparison.pending[0]
@@ -48,7 +53,7 @@ func (Generator) ComparePlans(baseline, candidate generator.Plan) (generator.Com
 		finding.change.Operations = operations[finding.owner]
 		changes = append(changes, finding.change)
 	}
-	return generator.Comparison{Changes: generator.SortChanges(changes), NotCompared: generator.NotComparedContracts(append(before.inbound, after.inbound...)...)}, nil
+	return generator.SortChanges(changes), nil
 }
 
 type comparedSDK struct {
@@ -56,7 +61,7 @@ type comparedSDK struct {
 	operations   []operationPlan
 	calls        []generator.OperationCalls
 	errors       comparedErrors
-	inbound      []generator.InboundOperationInspection
+	handlers     []comparedHandler
 }
 
 func newComparedSDK(plan generator.Plan) (comparedSDK, error) {
@@ -75,15 +80,13 @@ func newComparedSDK(plan generator.Plan) (comparedSDK, error) {
 	if err != nil {
 		return comparedSDK{}, err
 	}
-	result := comparedSDK{declarations: declarations, errors: prepared.Errors, inbound: slices.Clone(prepared.Inbound)}
+	result := comparedSDK{declarations: declarations, errors: prepared.Errors, handlers: prepared.Handlers}
 	for _, operation := range prepared.Operations {
 		if operation.DependencyOnly || operation.Visibility == "hidden" {
 			continue
 		}
-		calls := generator.OperationCalls{
-			ChangedOperation: generator.ChangedOperation{Route: operation.Route, OperationID: operation.OperationID},
-			Route:            "api.Routes." + operation.RouteName + "()", Operation: "api.Operations." + operation.Name + "()",
-		}
+		calls := generator.NewOperationCalls(operation.Route, operation.OperationID)
+		calls.Route, calls.Operation = "api.Routes."+operation.RouteName+"()", "api.Operations."+operation.Name+"()"
 		if inspection := prepared.Inspection[operation.Route]; inspection.ResourceCall != nil {
 			calls.Resource = generator.CallPath(*inspection.ResourceCall)
 			for _, terminal := range []string{".Do()", ".Raw()", ".Stream()", ".WithOptions()"} {
@@ -158,7 +161,8 @@ func (comparison *declarationComparison) operation(before, after operationPlan) 
 	if exists && remains {
 		path := group + "." + name
 		if before.Name != after.Name {
-			comparison.rename(before.Name, after.Name, previous, current)
+			names := [2]string{before.Name, after.Name}
+			comparison.rename(map[string][2]string{"operations": names, "models": names}, operationUses(before, previous), operationUses(after, current))
 			comparison.report(generator.ChangeBreaking, generator.SignatureChanged, path, previous.String(), current.String())
 			comparison.compatible(previous, current, true, false)
 		} else {
@@ -178,28 +182,38 @@ func (comparison *declarationComparison) operation(before, after operationPlan) 
 	if len(before.Security) < 2 && len(after.Security) > 1 {
 		comparison.report(generator.ChangeBreaking, generator.FieldBecameRequired, before.Name+"SecurityRequirement", "", after.Name+"SecurityRequirement")
 	}
-	schemes := func(operation operationPlan) [][]string {
-		result := make([][]string, len(operation.Security))
-		for index, requirement := range operation.Security {
-			result[index] = requirement.Schemes
-		}
-		return result
-	}
-	for _, change := range generator.SecurityChanges(comparison.roots[before.Route], schemes(before), schemes(after)) {
+	for _, change := range generator.SecurityChanges(comparison.roots[before.Route], securitySchemes(before), securitySchemes(after)) {
 		comparison.add(change)
 	}
 }
 
-// rename pairs the declarations that are named after a renamed operation, so
-// that the new name does not hide other changes.
-func (comparison *declarationComparison) rename(before, after string, previous, current comparedFunction) {
-	named := func(set *declarationSet, operation string, function comparedFunction) map[string]bool {
-		result, uses := make(map[string]bool), function.uses(true, false)
-		for _, suffix := range namedDeclarations {
-			uses = append(uses, comparedUse{value: comparedType{form: "name", text: "operations." + operation + suffix}})
-		}
+func securitySchemes(operation operationPlan) [][]string {
+	result := make([][]string, len(operation.Security))
+	for index, requirement := range operation.Security {
+		result[index] = requirement.Schemes
+	}
+	return result
+}
+
+// operationUses lists the types that callers of an operation can name.
+func operationUses(operation operationPlan, function comparedFunction) []comparedUse {
+	uses := function.uses(true, false)
+	for _, suffix := range namedDeclarations {
+		uses = append(uses, comparedUse{value: comparedType{form: "name", text: "operations." + operation.Name + suffix}})
+	}
+	return uses
+}
+
+// rename pairs the declarations that are named after a renamed operation or
+// handler, so that the new name does not hide other changes. Names holds what
+// such declarations start with in each package, before and after.
+func (comparison *declarationComparison) rename(names map[string][2]string, previous, current []comparedUse) {
+	named := func(set *declarationSet, side int, uses []comparedUse) map[string]bool {
+		result := make(map[string]bool)
 		set.reach(uses, func(name string, _ bool) bool {
-			if result[name] || !strings.HasPrefix(name[strings.IndexByte(name, '.')+1:], operation) {
+			separator := strings.IndexByte(name, '.')
+			prefix, owned := names[name[:separator]]
+			if result[name] || !owned || !strings.HasPrefix(name[separator+1:], prefix[side]) {
 				return false
 			}
 			result[name] = true
@@ -207,18 +221,38 @@ func (comparison *declarationComparison) rename(before, after string, previous, 
 		})
 		return result
 	}
-	remaining := named(comparison.after, after, current)
-	for name := range named(comparison.before, before, previous) {
+	remaining := named(comparison.after, 1, current)
+	for name := range named(comparison.before, 0, previous) {
 		separator := strings.IndexByte(name, '.') + 1
-		if candidate := name[:separator] + after + name[separator+len(before):]; remaining[candidate] && !remaining[name] {
+		prefix := names[name[:separator-1]]
+		if candidate := name[:separator] + prefix[1] + name[separator+len(prefix[0]):]; remaining[candidate] && !remaining[name] {
 			comparison.renamed[name] = candidate
 		}
 	}
 }
 
-// models compares every model of an SDK without operations or handlers, where
-// callers can only use the models themselves.
-func (comparison *declarationComparison) models() {
+// models compares the models of an SDK without operations, which exposes every
+// schema of its document. A schema that a handler uses is compared there, in
+// the direction of its use.
+func (comparison *declarationComparison) models(handlers []comparedHandler) {
+	used, prefixes := make(map[string]bool), []string{}
+	for _, handler := range handlers {
+		prefixes = append(prefixes, "models."+handler.model)
+		comparison.before.reach(handler.uses(), func(name string, _ bool) bool {
+			if used[name] {
+				return false
+			}
+			used[name] = true
+			prefixes = append(prefixes, name)
+			if schema, found := strings.CutSuffix(name, "Input"); found {
+				prefixes = append(prefixes, schema+"Output")
+			} else if schema, found := strings.CutSuffix(name, "Output"); found {
+				prefixes = append(prefixes, schema+"Input")
+			}
+			return true
+		})
+	}
+	comparison.owner = "" // No operation or handler uses these models.
 	requests := make(map[string]bool)
 	for name, declaration := range comparison.before.types {
 		if strings.HasPrefix(name, "models.") && strings.HasSuffix(name, "Input") && !declaration.response {
@@ -230,7 +264,7 @@ func (comparison *declarationComparison) models() {
 		}
 	}
 	for name, declaration := range comparison.before.types {
-		if !strings.HasPrefix(name, "models.") {
+		if !strings.HasPrefix(name, "models.") || slices.ContainsFunc(prefixes, func(prefix string) bool { return strings.HasPrefix(name, prefix) }) {
 			continue
 		}
 		current := comparison.after.types[name]
@@ -492,11 +526,16 @@ func constantPath(owner, name string) string {
 }
 
 // baselineName spells the name of a candidate constant or constructor as a
-// renamed operation would have had it before. Such names start with the type.
+// renamed operation would have had it before. Such names start with the type,
+// or with the handler that a response belongs to.
 func (comparison *declarationComparison) baselineName(before, after *comparedDeclaration, name string) string {
 	if comparison.renamed[before.name] == after.name {
-		if rest, found := strings.CutPrefix(name, after.shortName()); found {
-			return before.shortName() + rest
+		previous, current := before.shortName(), after.shortName()
+		if isHandlerPackage(before.packageName()) {
+			previous, current = "New"+strings.TrimSuffix(previous, "Response"), "New"+strings.TrimSuffix(current, "Response")
+		}
+		if rest, found := strings.CutPrefix(name, current); found {
+			return previous + rest
 		}
 	}
 	return name
@@ -507,7 +546,7 @@ func (comparison *declarationComparison) baselineName(before, after *comparedDec
 func (comparison *declarationComparison) functions(owner, candidate *comparedDeclaration, constructors, request bool) {
 	prefix, before, after := owner.name+".", owner.methods, candidate.methods
 	if constructors {
-		prefix, before, after = "models.", owner.constructors, make(map[string]comparedFunction, len(candidate.constructors))
+		prefix, before, after = owner.packageName()+".", owner.constructors, make(map[string]comparedFunction, len(candidate.constructors))
 		for name, function := range candidate.constructors {
 			after[comparison.baselineName(owner, candidate, name)] = function
 		}
@@ -549,7 +588,7 @@ func (comparison *declarationComparison) functions(owner, candidate *comparedDec
 		previous, exists := before[name]
 		current, remains := after[name]
 		removed, added := generator.MethodRemoved, generator.MethodAdded
-		if operation && strings.HasPrefix(name, "As") && len(name) > 2 {
+		if operation && strings.HasPrefix(name, "As") && len(name) > 2 || constructors && isHandlerPackage(owner.packageName()) {
 			removed, added = generator.ResponseRemoved, generator.ResponseAdded
 		} else if constructors && len(previous.parameters)+len(current.parameters) == 0 {
 			removed, added = generator.ValueRemoved, generator.ValueAdded

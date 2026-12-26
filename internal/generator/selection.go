@@ -12,12 +12,18 @@ import (
 type Selection struct {
 	Operations []string `json:"operations,omitempty"`
 	Routes     []string `json:"routes,omitempty"`
+	// None selects no operation on purpose. A comparison uses it for a document
+	// that has lost every selected operation and still declares webhooks.
+	None bool `json:"-"`
 }
 
 // Canonical returns an independent, sorted and deduplicated selector set.
 func (selection *Selection) Canonical() (*Selection, error) {
 	if selection == nil {
 		return nil, nil
+	}
+	if selection.None {
+		return &Selection{None: true}, nil
 	}
 	if len(selection.Operations)+len(selection.Routes) == 0 {
 		return nil, fmt.Errorf("selection must include at least one operation or route")

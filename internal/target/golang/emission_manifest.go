@@ -41,5 +41,9 @@ func EmissionInbound(plan generator.Plan) ([]generator.InboundOperationInspectio
 	if !ok {
 		return nil, fmt.Errorf("Go plan has no inbound emission manifest")
 	}
-	return append([]generator.InboundOperationInspection(nil), prepared.Inbound...), nil
+	var result []generator.InboundOperationInspection
+	for _, handler := range prepared.Handlers {
+		result = append(result, handler.contract)
+	}
+	return result, nil
 }

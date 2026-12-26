@@ -25,6 +25,7 @@ type webhookDefinition struct {
 	parameters         string
 	paramsType         string
 	responseType       string
+	responseVariants   []inboundResponseVariant
 	responsePlan       string
 	security           any
 	usesWireProperties bool
@@ -51,6 +52,7 @@ type callbackDefinition struct {
 	parameters         string
 	paramsType         string
 	responseType       string
+	responseVariants   []inboundResponseVariant
 	responsePlan       string
 	security           any
 	usesWireProperties bool
@@ -176,7 +178,7 @@ func collectCallbackMapDiagnostics(document *ir.Document, values map[string]any,
 				wire.execution = &facts
 				parameters, paramsType, parameterErr := wire.inboundParameterDefinitions(document, resolvedPathItem, operation, operationPath, true)
 				body, bodyErr := wire.inboundBodyType(document, operation, operationPath)
-				responseType, responsePlan, responseErr := wire.inboundResponseDefinition(document, operation, operationPath)
+				response, responseErr := wire.inboundResponseType(document, operation, operationPath)
 				for _, operationErr := range []error{parameterErr, bodyErr, responseErr} {
 					if operationErr != nil {
 						failures = append(failures, operationErr)
@@ -198,7 +200,7 @@ func collectCallbackMapDiagnostics(document *ir.Document, values map[string]any,
 					name: appendOpenAPIPointer(path, name), sourceRouteKey: sourceRouteKey, sourceOperationID: sourceOperationID, componentName: componentName, callbackName: name,
 					expression: expression, operationID: operationID, method: method,
 					bodyType: body.typeName, hasBody: body.hasBody, bodyRequired: body.required, bodyPlans: body.plans, parameters: parameters, paramsType: paramsType,
-					responseType: responseType, responsePlan: responsePlan, security: security, usesWireProperties: wire.usesProperties, runtimeFacts: facts, schemaSource: inboundDefinitionSource{pathItem: resolvedPathItem, operation: operation, path: operationPath},
+					responseType: response.typeName, responseVariants: response.variants, responsePlan: response.plan, security: security, usesWireProperties: wire.usesProperties, runtimeFacts: facts, schemaSource: inboundDefinitionSource{pathItem: resolvedPathItem, operation: operation, path: operationPath},
 				})
 			}
 		}
@@ -347,15 +349,30 @@ func callbackRuntimeTreeExpression(root *callbackTreeNode) string {
 	return runtimeObjectExpression(properties)
 }
 
-func (wire *wireRenderContext) inboundResponseDefinition(document *ir.Document, operation map[string]any, path string) (string, string, error) {
+// inboundResponseVariant is one response that a handler can return. Its key is
+// the declared status, followed by the media type when the response has a body.
+type inboundResponseVariant struct{ key, typeName string }
+
+type inboundResponseDefinition struct {
+	typeName string
+	variants []inboundResponseVariant
+	plan     string
+}
+
+func (wire *wireRenderContext) inboundResponseType(document *ir.Document, operation map[string]any, path string) (inboundResponseDefinition, error) {
 	responses, err := operationResponses(document, ir.Operation{Pointer: path, Raw: operation})
 	if err != nil {
-		return "", "", fmt.Errorf("%s/responses: %w", path, err)
+		return inboundResponseDefinition{}, fmt.Errorf("%s/responses: %w", path, err)
 	}
 	if len(responses) == 0 {
-		return "InboundResponse", "[]", nil
+		return inboundResponseDefinition{typeName: "InboundResponse", plan: "[]"}, nil
 	}
 	values := make([]string, 0, len(responses)+1)
+	variants := make([]inboundResponseVariant, 0, len(responses)+1)
+	declare := func(key, typeName string) {
+		values = append(values, typeName)
+		variants = append(variants, inboundResponseVariant{key: key, typeName: typeName})
+	}
 	plans := make([]string, 0, len(responses))
 	for _, response := range responses {
 		status := response.Status
@@ -365,18 +382,18 @@ func (wire *wireRenderContext) inboundResponseDefinition(document *ir.Document, 
 		}
 		headers, err := wire.responseWireHeaders(document, response.Raw)
 		if err != nil {
-			return "", "", fmt.Errorf("%s/responses/%s/headers: %w", path, status, err)
+			return inboundResponseDefinition{}, fmt.Errorf("%s/responses/%s/headers: %w", path, status, err)
 		}
 		headerValues, err := inboundResponseHeaderValuesType(document, response.Raw)
 		if err != nil {
-			return "", "", fmt.Errorf("%s/responses/%s/headers: %w", path, status, err)
+			return inboundResponseDefinition{}, fmt.Errorf("%s/responses/%s/headers: %w", path, status, err)
 		}
 		headerField := "; readonly headers?: HeadersInit | undefined"
 		if headerValues != "" {
 			headerField += "; readonly headerValues?: " + headerValues + " | undefined"
 		}
 		if len(response.Content) == 0 {
-			values = append(values, "{ readonly status: "+statusType+headerField+"; readonly body?: never }")
+			declare(status, "{ readonly status: "+statusType+headerField+"; readonly body?: never }")
 			plan := "{ status: " + quoteTS(status)
 			if headers != "" {
 				plan += ", headers: " + headers
@@ -396,14 +413,14 @@ func (wire *wireRenderContext) inboundResponseDefinition(document *ir.Document, 
 			if schemaIsFalse || isJSONMediaType(mediaType) || strings.Contains(strings.ToLower(mediaType), "xml") {
 				bodyType, err = schemaTypeForScope(document, media.Schema, projectionOutput, typeRenderContract)
 				if err != nil {
-					return "", "", fmt.Errorf("%s/responses/%s/content/%s/schema: %w", path, status, mediaType, err)
+					return inboundResponseDefinition{}, fmt.Errorf("%s/responses/%s/content/%s/schema: %w", path, status, mediaType, err)
 				}
 			} else if isTextMedia(mediaType) {
 				bodyType = "string"
 			} else if !binary {
 				bodyType, err = schemaTypeForScope(document, media.Schema, projectionOutput, typeRenderContract)
 				if err != nil {
-					return "", "", fmt.Errorf("%s/responses/%s/content/%s/schema: %w", path, status, mediaType, err)
+					return inboundResponseDefinition{}, fmt.Errorf("%s/responses/%s/content/%s/schema: %w", path, status, mediaType, err)
 				}
 			}
 			contentType := ""
@@ -414,12 +431,12 @@ func (wire *wireRenderContext) inboundResponseDefinition(document *ir.Document, 
 					contentType = "; readonly contentType: " + quoteTS(mediaType)
 				}
 			}
-			values = append(values, "{ readonly status: "+statusType+contentType+headerField+"; readonly body: "+bodyType+" }")
+			declare(status+" "+mediaType, "{ readonly status: "+statusType+contentType+headerField+"; readonly body: "+bodyType+" }")
 			plan := "{ status: " + quoteTS(status) + ", contentType: " + quoteTS(mediaType)
 			if hasSchema && !binary {
 				descriptor, descriptorErr := wire.wireMediaSchemaDescriptorForDocument(document, schemaValue, projectionOutput, mediaType)
 				if descriptorErr != nil {
-					return "", "", fmt.Errorf("%s/responses/%s/content/%s/schema: %w", path, status, mediaType, descriptorErr)
+					return inboundResponseDefinition{}, fmt.Errorf("%s/responses/%s/content/%s/schema: %w", path, status, mediaType, descriptorErr)
 				}
 				plan += ", schema: " + descriptor
 			}
@@ -429,7 +446,7 @@ func (wire *wireRenderContext) inboundResponseDefinition(document *ir.Document, 
 			plans = append(plans, plan+" }")
 		}
 	}
-	return strings.Join(values, " | "), "[" + strings.Join(plans, ", ") + "]", nil
+	return inboundResponseDefinition{typeName: strings.Join(values, " | "), variants: variants, plan: "[" + strings.Join(plans, ", ") + "]"}, nil
 }
 
 func inboundResponseHeaderValuesType(document *ir.Document, response map[string]any) (string, error) {
@@ -726,7 +743,7 @@ func collectWebhookDiagnostics(document *ir.Document, name string, item map[stri
 			operationID = name
 		}
 		body, bodyErr := wire.inboundBodyType(document, operation, operationPath)
-		responseType, responsePlan, responseErr := wire.inboundResponseDefinition(document, operation, operationPath)
+		response, responseErr := wire.inboundResponseType(document, operation, operationPath)
 		for _, operationErr := range []error{parameterErr, bodyErr, responseErr} {
 			if operationErr != nil {
 				failures = append(failures, operationErr)
@@ -747,7 +764,7 @@ func collectWebhookDiagnostics(document *ir.Document, name string, item map[stri
 		methodName := method
 		result = append(result, webhookDefinition{
 			name: name, property: name, operationID: operationID,
-			method: methodName, bodyType: body.typeName, hasBody: body.hasBody, bodyRequired: body.required, bodyPlans: body.plans, parameters: parameters, paramsType: paramsType, responseType: responseType, responsePlan: responsePlan, security: security, usesWireProperties: wire.usesProperties, runtimeFacts: facts, schemaSource: inboundDefinitionSource{pathItem: resolvedItem, operation: operation, path: operationPath},
+			method: methodName, bodyType: body.typeName, hasBody: body.hasBody, bodyRequired: body.required, bodyPlans: body.plans, parameters: parameters, paramsType: paramsType, responseType: response.typeName, responseVariants: response.variants, responsePlan: response.plan, security: security, usesWireProperties: wire.usesProperties, runtimeFacts: facts, schemaSource: inboundDefinitionSource{pathItem: resolvedItem, operation: operation, path: operationPath},
 		})
 	}
 	return result, failures

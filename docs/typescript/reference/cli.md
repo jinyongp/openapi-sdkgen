@@ -143,8 +143,9 @@ combined selection. Without a selection, the command compares every API.
 With `--operation` or `--route`, named clients are left out. An ID or route
 must exist in at least one of the documents.
 
-Webhook and callback handlers, and the types that only they use, are not
-compared. When an SDK contains such handlers, the report says so.
+With the `server` add-on, the command also compares
+[webhook and callback handlers](/typescript/guide/compare#handlers). Webhooks are
+always compared, and callbacks follow the selection of their API.
 
 The command accepts the [generation input options](#input-source-options)
 except `--update-ref-lock`. `--input-base` applies to the document read from
@@ -161,12 +162,14 @@ sources; when both documents are remote, they must share one origin.
 | `baseline`, `candidate` | `title`, document `version`, and `openapiVersion` of each document |
 | `summary` | `breaking`, `acknowledged`, `warning`, and `compatible` counts |
 | `changes` | Breaking changes first, then warnings and compatible changes |
-| `notCompared` | `callbacks` and `webhooks` when an SDK contains their handlers; empty otherwise |
+| `notCompared` | Always empty. Version 1.5.1 lists `callbacks` and `webhooks` here, because it does not compare them |
 | `unusedAcknowledgements` | `--acknowledge` values that match no breaking change |
 
 Each change contains `id`, `class`, `kind`, `path`, `operations`, and
 `acknowledged`. The `id` joins `kind` and `path` with a colon. Each entry in
 `operations` has a `route`, and an `operationId` when the document declares one.
+The `route` is the method and path of an API, or the location of a webhook or
+callback in the document, such as `#/webhooks/todoCompleted/post`.
 `baseline` and `candidate` hold the old and new declarations; a side without a
 declaration is omitted.
 

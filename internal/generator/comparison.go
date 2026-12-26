@@ -46,6 +46,8 @@ const (
 )
 
 // ChangedOperation identifies one operation whose declarations a change reaches.
+// The route of a webhook or callback is its location in the document, because
+// the host decides at which path it receives requests.
 type ChangedOperation struct {
 	Route       string `json:"route"`
 	OperationID string `json:"operationId,omitempty"`
@@ -68,40 +70,41 @@ type Change struct {
 func (change Change) ID() string { return string(change.Kind) + ":" + change.Path }
 
 // PlanComparer is implemented by targets that can compare the declarations of
-// two plans. A zero Plan stands for an SDK without operations.
+// two plans. A zero Plan stands for an SDK without operations and handlers.
 type PlanComparer interface {
-	ComparePlans(baseline, candidate Plan) (Comparison, error)
-}
-
-// Comparison holds the changes between two plans. NotCompared names the server
-// contracts of either plan, whose declarations are not part of the comparison.
-type Comparison struct {
-	Changes     []Change
-	NotCompared []string
-}
-
-// NotComparedContracts names the kinds of the given receive contracts.
-func NotComparedContracts(contracts ...InboundOperationInspection) []string {
-	result := make([]string, 0, 2)
-	for _, contract := range contracts {
-		if name := contract.Kind + "s"; !slices.Contains(result, name) {
-			result = append(result, name)
-		}
-	}
-	slices.Sort(result)
-	return result
+	ComparePlans(baseline, candidate Plan) ([]Change, error)
 }
 
 // IsZero reports whether no target produced the plan.
 func (plan Plan) IsZero() bool { return plan.target == "" && plan.value == nil }
 
-// OperationCalls lists the expressions that call one operation. An empty
-// expression means that the SDK does not expose that call.
+// OperationCalls lists the expressions that call one operation, or that name
+// one handler. An empty expression means that the SDK does not expose it.
 type OperationCalls struct {
 	ChangedOperation
 	Resource  string
 	Route     string
 	Operation string
+	// Keys identify the operation in the other SDK, the most exact one first.
+	// An empty key identifies nothing.
+	Keys []string
+}
+
+// NewOperationCalls identifies an operation by its route, then by its ID.
+func NewOperationCalls(route, operationID string) OperationCalls {
+	return OperationCalls{ChangedOperation: ChangedOperation{Route: route, OperationID: operationID}, Keys: []string{route, operationID}}
+}
+
+// NewHandlerCalls identifies a webhook or callback by its place in the document,
+// and a renamed webhook by its operation ID. The callbacks of an operation stay
+// with it when its route changes, so sourceRoute names the operation in the
+// baseline. Callbacks can share one component, and with it their operation ID.
+func NewHandlerCalls(contract InboundOperationInspection, sourceRoute, operationID string) OperationCalls {
+	place, webhookID := []string{contract.Kind, contract.ComponentName, sourceRoute, contract.Name, contract.Expression, contract.Method}, ""
+	if contract.Kind == "webhook" {
+		webhookID = operationID
+	}
+	return OperationCalls{ChangedOperation: ChangedOperation{Route: contract.Identity, OperationID: operationID}, Keys: []string{strings.Join(place, "\x00"), webhookID}}
 }
 
 func (calls OperationCalls) primary() string {
@@ -116,29 +119,30 @@ func (calls OperationCalls) primary() string {
 // OperationMatch pairs the indexes of one operation in both SDKs.
 type OperationMatch struct{ Baseline, Candidate int }
 
-// MatchOperations pairs operations by route, then by operation ID, and reports
-// removed, added and renamed calls.
+// MatchOperations pairs operations by their keys, and reports removed, added and
+// renamed calls.
 func MatchOperations(baseline, candidate []OperationCalls) ([]OperationMatch, []Change) {
-	byRoute, byID := make(map[string]int), make(map[string]int)
-	for index, operation := range candidate {
-		byRoute[operation.ChangedOperation.Route] = index
-		if operation.OperationID != "" {
-			byID[operation.OperationID] = index
-		}
-	}
 	matched := make(map[int]int, len(baseline))
 	used := make(map[int]bool, len(candidate))
-	for index, operation := range baseline {
-		if target, exists := byRoute[operation.ChangedOperation.Route]; exists {
-			matched[index], used[target] = target, true
+	for position, remaining := 0, true; remaining; position++ {
+		remaining = false
+		byKey := make(map[string]int)
+		for index, operation := range candidate {
+			if position < len(operation.Keys) && operation.Keys[position] != "" && !used[index] {
+				byKey[operation.Keys[position]] = index
+			}
 		}
-	}
-	for index, operation := range baseline {
-		if _, exists := matched[index]; exists || operation.OperationID == "" {
-			continue
-		}
-		if target, exists := byID[operation.OperationID]; exists && !used[target] {
-			matched[index], used[target] = target, true
+		for index, operation := range baseline {
+			if position >= len(operation.Keys) {
+				continue
+			}
+			remaining = true
+			if _, exists := matched[index]; exists {
+				continue
+			}
+			if target, exists := byKey[operation.Keys[position]]; exists && !used[target] {
+				matched[index], used[target] = target, true
+			}
 		}
 	}
 
@@ -180,23 +184,32 @@ func SecurityChanges(operation ChangedOperation, baseline, candidate [][]string)
 	if len(baseline) > 1 || len(candidate) != 1 {
 		return nil
 	}
-	known := make(map[string]bool)
-	var before []string
-	if len(baseline) == 1 {
-		before = baseline[0]
+	return HandlerSecurityChanges(operation, baseline, candidate)
+}
+
+// HandlerSecurityChanges reports a webhook or callback whose requests always
+// need a credential that the host did not check before. Generated handlers
+// refuse them until the host accepts the credential.
+func HandlerSecurityChanges(operation ChangedOperation, baseline, candidate [][]string) []Change {
+	covered := func(requirement []string) bool {
+		return len(requirement) == 0 || slices.ContainsFunc(baseline, func(known []string) bool {
+			return !slices.ContainsFunc(requirement, func(scheme string) bool { return !slices.Contains(known, scheme) })
+		})
 	}
-	for _, scheme := range before {
-		known[scheme] = true
+	if len(candidate) == 0 || slices.ContainsFunc(candidate, covered) {
+		return nil
 	}
-	for _, scheme := range candidate[0] {
-		if !known[scheme] {
-			return []Change{{
-				Class: ChangeBreaking, Kind: SecurityChanged, Path: operation.Route, Operations: []ChangedOperation{operation},
-				Baseline: strings.Join(before, " + "), Candidate: strings.Join(candidate[0], " + "),
-			}}
+	describe := func(requirements [][]string) string {
+		names := make([]string, len(requirements))
+		for index, requirement := range requirements {
+			names[index] = strings.Join(requirement, " + ")
 		}
+		return strings.Join(names, " | ")
 	}
-	return nil
+	return []Change{{
+		Class: ChangeBreaking, Kind: SecurityChanged, Path: operation.Route, Operations: []ChangedOperation{operation},
+		Baseline: describe(baseline), Candidate: describe(candidate),
+	}}
 }
 
 // CallPath removes argument text from a call expression. Argument names and

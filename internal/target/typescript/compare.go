@@ -15,42 +15,55 @@ import (
 // ComparePlans reports how the declarations of two generated TypeScript SDKs
 // differ. TypeScript types are structural, so replacing an inline type with a
 // component of the same shape is not a change.
-func (Generator) ComparePlans(baseline, candidate generator.Plan) (generator.Comparison, error) {
+func (Generator) ComparePlans(baseline, candidate generator.Plan) ([]generator.Change, error) {
 	before, err := newComparedSDK(baseline)
 	if err != nil {
-		return generator.Comparison{}, err
+		return nil, err
 	}
 	after, err := newComparedSDK(candidate)
 	if err != nil {
-		return generator.Comparison{}, err
+		return nil, err
 	}
 	matches, changes := generator.MatchOperations(before.calls, after.calls)
 	comparison := newTypeComparison(before, after)
+	baselineRoutes := make(map[string]string, len(matches))
 	for _, match := range matches {
 		previous, current := manifestRouteKey(before.operations[match.Baseline]), manifestRouteKey(after.operations[match.Candidate])
+		baselineRoutes[current] = previous
 		if previous != current {
 			before.moved = append(before.moved, "["+quoteTS(previous)+"]", "["+quoteTS(current)+"]")
 		}
 	}
 	for _, match := range matches {
 		if err := comparison.operation(before.operations[match.Baseline], after.operations[match.Candidate]); err != nil {
-			return generator.Comparison{}, err
+			return nil, err
 		}
 	}
-	if err := comparison.components(); err != nil {
-		return generator.Comparison{}, err
+	matches, handlerChanges := generator.MatchOperations(handlerCalls(before.handlers, nil), handlerCalls(after.handlers, baselineRoutes))
+	changes = append(changes, handlerChanges...)
+	handlers := newTypeComparison(before, after)
+	handlers.receives = true
+	for _, match := range matches {
+		if err := handlers.handler(before.handlers[match.Baseline], after.handlers[match.Candidate]); err != nil {
+			return nil, err
+		}
 	}
-	operations := generator.ReachableOperations(comparison.roots, comparison.uses)
-	for _, finding := range comparison.findings {
-		finding.change.Operations = operations[finding.owner]
-		changes = append(changes, finding.change)
+	for _, compared := range []*typeComparison{comparison, handlers} {
+		if err := compared.components(); err != nil {
+			return nil, err
+		}
+		operations := generator.ReachableOperations(compared.roots, compared.uses)
+		for _, finding := range compared.findings {
+			finding.change.Operations = operations[finding.owner]
+			changes = append(changes, finding.change)
+		}
 	}
-	return generator.Comparison{Changes: generator.SortChanges(changes), NotCompared: generator.NotComparedContracts(append(before.inbound, after.inbound...)...)}, nil
+	return generator.SortChanges(changes), nil
 }
 
 type comparedSDK struct {
 	plan       *sourcePlan
-	inbound    []generator.InboundOperationInspection
+	handlers   []comparedHandler
 	operations []ManifestOperation
 	calls      []generator.OperationCalls
 	streams    map[string]generatedStream
@@ -93,20 +106,22 @@ func newComparedSDK(plan generator.Plan) (*comparedSDK, error) {
 	if err != nil {
 		return nil, err
 	}
-	if result.inbound, err = EmissionInbound(plan); err != nil {
+	contracts, err := EmissionInbound(plan)
+	if err != nil {
 		return nil, err
 	}
 	result.plan = prepared
+	result.addHandlers(contracts)
 	for _, schema := range prepared.modules.schemas {
 		if schema.publicProjection {
 			result.public[schema.name] = true
 		}
 	}
-	contracts, _, err := errorContracts(prepared.document)
+	errors, _, err := errorContracts(prepared.document)
 	if err != nil {
 		return nil, err
 	}
-	for _, contract := range contracts {
+	for _, contract := range errors {
 		result.categories[contract.Code] = contract.Category
 	}
 	for _, stream := range prepared.streams {
@@ -117,7 +132,8 @@ func newComparedSDK(plan generator.Plan) (*comparedSDK, error) {
 			continue
 		}
 		route := manifestRouteKey(operation)
-		calls := generator.OperationCalls{ChangedOperation: generator.ChangedOperation{Route: route, OperationID: operation.OperationID}, Route: "api.$routes[" + quoteTS(route) + "]()"}
+		calls := generator.NewOperationCalls(route, operation.OperationID)
+		calls.Route = "api.$routes[" + quoteTS(route) + "]()"
 		if operation.OperationID != "" {
 			calls.Operation = memberPath("api.$operations", operation.OperationID) + "()"
 		}
@@ -400,6 +416,9 @@ type typeComparison struct {
 	findings []typeFinding
 	// owner is the operation or component that is being compared.
 	owner string
+	// receives is set for webhooks and callbacks. Their handlers read the input
+	// and build the output, which is the reverse of what callers do.
+	receives bool
 	// unchanged is set while two equal types are compared for their documentation.
 	unchanged bool
 }
@@ -700,7 +719,8 @@ func (comparison *typeComparison) components() error {
 		pair := comparison.pending[0]
 		comparison.pending = comparison.pending[1:]
 		comparison.owner = pair.path()
-		comparison.types(pair.path(), comparison.before.component(pair.before), comparison.after.component(pair.after), strings.HasPrefix(pair.before, "ComponentInput<"))
+		request := strings.HasPrefix(pair.before, "ComponentInput<") != comparison.receives
+		comparison.types(pair.path(), comparison.before.component(pair.before), comparison.after.component(pair.after), request)
 	}
 	// Components that only a removed operation used are part of that removal.
 	for reference := range comparison.uses {

@@ -14,6 +14,9 @@ func TestSelectionCanonicalPresenceAndIdentity(t *testing.T) {
 			t.Fatalf("invalid selection accepted: %#v", value)
 		}
 	}
+	if value, err := (&Selection{None: true}).Canonical(); err != nil || !reflect.DeepEqual(value, &Selection{None: true}) {
+		t.Fatalf("no operation = %#v, %v", value, err)
+	}
 	input := &Selection{Operations: []string{"get_pet", "get-pet", "get_pet"}, Routes: []string{"GET /tasks/{task-id}", "QUERY /search", "GET /tasks/{task-id}"}}
 	want := &Selection{Operations: []string{"get-pet", "get_pet"}, Routes: []string{"GET /tasks/{task-id}", "QUERY /search"}}
 	value, err := input.Canonical()

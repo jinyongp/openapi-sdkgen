@@ -7,7 +7,9 @@ import (
 
 func TestMatchOperationsPairsMovedAndRenamedOperations(t *testing.T) {
 	calls := func(route, id, resource string) OperationCalls {
-		return OperationCalls{ChangedOperation: ChangedOperation{Route: route, OperationID: id}, Resource: resource, Operation: "operations." + id, Route: "routes " + route}
+		result := NewOperationCalls(route, id)
+		result.Resource, result.Operation, result.Route = resource, "operations."+id, "routes "+route
+		return result
 	}
 	baseline := []OperationCalls{calls("GET /same", "same", "same"), calls("GET /old", "moved", ""), calls("GET /renamed", "before", ""), calls("GET /gone", "gone", "gone")}
 	candidate := []OperationCalls{calls("GET /new", "moved", "moved"), calls("GET /renamed", "after", ""), calls("GET /same", "same", "same"), calls("GET /added", "added", "")}
@@ -28,6 +30,46 @@ func TestMatchOperationsPairsMovedAndRenamedOperations(t *testing.T) {
 	}
 	if !reflect.DeepEqual(actual, expected) {
 		t.Fatalf("changes = %q", actual)
+	}
+}
+
+func TestMatchOperationsFollowsHandlers(t *testing.T) {
+	webhook := func(name, id string) OperationCalls {
+		return NewHandlerCalls(InboundOperationInspection{Kind: "webhook", Identity: "#/webhooks/" + name, Name: name, Method: "POST"}, "", id)
+	}
+	callback := func(name, source, id string) OperationCalls {
+		return NewHandlerCalls(InboundOperationInspection{Kind: "callback", Identity: source + " " + name, Name: name, Expression: "{$request.query.url}", Method: "POST"}, source, id)
+	}
+	baseline := []OperationCalls{webhook("same", ""), webhook("before", "renamed"), callback("done", "GET /a", "shared"), callback("done", "GET /b", "shared"), callback("gone", "GET /b", "shared")}
+	candidate := []OperationCalls{callback("done", "GET /b", "shared"), callback("other", "GET /b", "shared"), callback("done", "GET /a", "shared"), webhook("after", "renamed"), webhook("same", "added")}
+	// Callbacks that share a component also share its operation ID, which does
+	// not tell them apart.
+	if matches, _ := MatchOperations(baseline, candidate); !reflect.DeepEqual(matches, []OperationMatch{{0, 4}, {1, 3}, {2, 2}, {3, 0}}) {
+		t.Fatalf("matches = %v", matches)
+	}
+}
+
+func TestHandlerSecurityChangesComparesEveryRequirement(t *testing.T) {
+	either := [][]string{{"key"}, {"token"}}
+	for _, test := range []struct {
+		name          string
+		before, after [][]string
+		expected      string
+	}{
+		{name: "alternative removed", before: either, after: [][]string{{"token"}}},
+		{name: "alternative added", before: [][]string{{"key"}}, after: either},
+		{name: "optional", after: [][]string{{"key"}, {}}},
+		{name: "first alternatives", after: either, expected: " -> key | token"},
+		{name: "other alternatives", before: [][]string{{"cookie"}, {}}, after: either, expected: "cookie |  -> key | token"},
+		{name: "additional scheme", before: either, after: [][]string{{"key", "token"}}, expected: "key | token -> key + token"},
+	} {
+		actual := ""
+		for _, change := range HandlerSecurityChanges(ChangedOperation{Route: "#/webhooks/a"}, test.before, test.after) {
+			actual = change.Baseline + " -> " + change.Candidate
+		}
+		if actual != test.expected {
+			t.Errorf("%s: got %q, want %q", test.name, actual, test.expected)
+		}
 	}
 }
 

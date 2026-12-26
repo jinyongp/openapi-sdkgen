@@ -25,8 +25,8 @@ func renderInboundDefinition(wire *wireRenderContext, document *ir.Document, sou
 	if err != nil {
 		return inboundDefinitionRendering{}, err
 	}
-	_, response, err := wire.inboundResponseDefinition(document, source.operation, source.path)
-	return inboundDefinitionRendering{parameters: parameters, body: body, responsePlan: response}, err
+	response, err := wire.inboundResponseType(document, source.operation, source.path)
+	return inboundDefinitionRendering{parameters: parameters, body: body, responsePlan: response.plan}, err
 }
 
 func newServerValueIdentifierPlan(owner string) (*localIdentifierPlan, error) {

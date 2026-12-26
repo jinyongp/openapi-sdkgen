@@ -118,15 +118,36 @@ openapi-sdkgen compat \
   --with server
 ```
 
-`compat` compares the code that calls APIs. It does not compare webhook and
-callback handlers, and the report ends with a reminder:
+The report then covers your webhook and callback handlers too. In this example,
+the new document replaces the `completed` field of a webhook with `status`:
 
 ```text
-Not compared: webhooks of the server add-on
-0 breaking, 0 acknowledged, 0 warning, 0 compatible
+BREAKING field-removed:models.WebhookTodoCompletedPostBody.Completed
+  #/webhooks/todoCompleted/post
+  - bool
+
+COMPATIBLE field-added:models.WebhookTodoCompletedPostBody.Status
+  #/webhooks/todoCompleted/post
+  + string
+
+1 breaking, 0 acknowledged, 0 warning, 1 compatible
 ```
 
-Compile your handlers against the updated SDK to find changes that affect them.
+Your application chooses the URL that receives a webhook or callback, so the
+report shows its location in the document instead.
+
+A handler reads the request and builds the response, so the direction is the
+reverse of an API call:
+
+- a new request field is compatible, but a field that is removed or becomes
+  optional is breaking;
+- a new optional response field is compatible, but a new required one is
+  breaking;
+- removing a declared response is breaking, because its constructor disappears;
+- a credential that the sender did not need before is breaking.
+
+When you select APIs, only the callbacks of those APIs and the reusable callbacks
+they refer to are compared. Webhooks are always compared.
 
 ## Check changes in CI {#ci}
 

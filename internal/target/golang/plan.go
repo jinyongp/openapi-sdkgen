@@ -18,7 +18,7 @@ type sourcePlan struct {
 	Files      []filePlan
 	Operations []operationPlan
 	Inspection map[string]generator.OperationInspection
-	Inbound    []generator.InboundOperationInspection
+	Handlers   []comparedHandler
 	// Errors holds only names and codes, so that the document can be released.
 	Errors comparedErrors
 }
@@ -207,7 +207,8 @@ func prepare(document *ir.Document, options generator.Options) (generator.Plan, 
 	}
 	needed := make(map[string]bool)
 	inputNeeded := make(map[string]bool)
-	if len(document.Operations) == 0 {
+	withoutOperations := options.Selection != nil && options.Selection.None
+	if len(document.Operations) == 0 && !withoutOperations {
 		for name := range components {
 			needed[name] = true
 		}
@@ -269,7 +270,7 @@ func prepare(document *ir.Document, options generator.Options) (generator.Plan, 
 		}
 		operations = append(operations, planned)
 	}
-	if selections.Root != nil && len(clientOperations(operations, selections.Root)) == 0 {
+	if selections.Root != nil && !withoutOperations && len(clientOperations(operations, selections.Root)) == 0 {
 		diagnostics = append(diagnostics, diagnostic.Diagnostic{Severity: diagnostic.SeverityError, Phase: diagnostic.PhaseTarget, Target: "golang", Code: "SDKGEN-E512", Message: "The Go target has no meaningful requested entry surface after scoped omissions."})
 	}
 	for _, name := range sortedKeys(selections.Named) {
@@ -605,12 +606,11 @@ func prepare(document *ir.Document, options generator.Options) (generator.Plan, 
 			inspectionOperations[index].DependencyOnly = !selections.Root.Direct[inspectionOperations[index].Route]
 		}
 	}
-	inboundInspection := make([]generator.InboundOperationInspection, 0, len(inbound))
+	handlers := make([]comparedHandler, 0, len(inbound))
 	for _, entry := range inbound {
-		definition := entry.Definition
-		inboundInspection = append(inboundInspection, generator.InboundOperationInspection{Kind: definition.Kind, Identity: definition.Identity, Name: definition.Name, Method: definition.Operation.Method, Expression: definition.Expression, SourceRoute: definition.SourceRoute, SourceOperationID: definition.SourceOperationID, ComponentName: definition.ComponentName})
+		handlers = append(handlers, newComparedHandler(entry))
 	}
-	return generator.NewPlan("golang", sourcePlan{ImportPath: config.ImportPath, Files: files, Operations: inspectionOperations, Inbound: inboundInspection, Errors: newComparedErrors(preparedDocument, selections.Root, errorContracts, names), Inspection: prepareInspection(preparedDocument, inspectionOperations, clientResources(resources, selections.Root), omitted)}), diagnostics, nil
+	return generator.NewPlan("golang", sourcePlan{ImportPath: config.ImportPath, Files: files, Operations: inspectionOperations, Handlers: handlers, Errors: newComparedErrors(preparedDocument, selections.Root, errorContracts, names), Inspection: prepareInspection(preparedDocument, inspectionOperations, clientResources(resources, selections.Root), omitted)}), diagnostics, nil
 }
 
 func validPackage(name string) bool { return token.IsIdentifier(name) && name != "_" }
