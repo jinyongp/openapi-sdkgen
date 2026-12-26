@@ -1641,7 +1641,7 @@ func TestGeneratedResponseStreamsUseExplicitSSEJSONAdapter(t *testing.T) {
   "paths":{"/events":{"get":{"operationId":"watchEvents","responses":{"200":{"description":"OK","content":{"text/event-stream":{
     "schema":{"type":"array","items":{"type":"object","required":["token"],"additionalProperties":false,"properties":{"token":{"type":"string"}}}},
     "itemSchema":{"type":"object","required":["token"],"additionalProperties":false,"properties":{"token":{"type":"string"}}}
-  }}}}}}}}
+  }}}}}}}
 }`))
 	if err != nil {
 		t.Fatal(err)
