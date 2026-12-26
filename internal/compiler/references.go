@@ -238,6 +238,7 @@ type remoteReferenceResolver struct {
 	decoded          map[string]decodedSource
 	decodeFailures   map[string]error
 	opaqueReferences *opaqueReferenceEscaper
+	aliases          *referenceAliasView
 }
 
 func (r *remoteReferenceResolver) handle(rawURL string) (*http.Response, error) {
@@ -708,6 +709,10 @@ func (r *remoteReferenceResolver) responseForSource(data []byte, source string) 
 	view, changed, err := schemaResourceView(effective.value, r.compatibility.sourceContext(source), source)
 	if err != nil {
 		return nil, err
+	}
+	if rewritten, aliased := r.aliases.remoteDocument(source); aliased {
+		view = rewritten
+		changed = true
 	}
 	if changed {
 		effective.value = view

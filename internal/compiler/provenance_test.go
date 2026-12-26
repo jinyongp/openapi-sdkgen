@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"openapi-sdkgen/internal/compiler/ir"
 )
 
 func TestCompileFileCarriesRootAndReferenceProvenance(t *testing.T) {
@@ -154,6 +156,58 @@ paths:
 	}
 	if len(provenance.Related) != 1 || provenance.Related[0].Source != resolvedFirst || provenance.Related[0].Pointer != "#/Thing/properties/detail/$ref" {
 		t.Fatalf("nested related provenance = %#v", provenance.Related)
+	}
+}
+
+func TestCompileFileLocatesLocalAndAliasedReferencesInTheirOwnFile(t *testing.T) {
+	directory := t.TempDir()
+	root := filepath.Join(directory, "openapi.yaml")
+	for name, data := range map[string]string{
+		"openapi.yaml": `openapi: 3.1.0
+info: {title: Local provenance, version: "1"}
+paths:
+  /b:
+    get:
+      responses: {"200": {description: OK, content: {application/json: {schema: {$ref: "index.yaml#/Thing"}}}}}
+  /a:
+    get:
+      responses: {"200": {description: OK, content: {application/json: {schema: {$ref: "index.yaml#/Thing"}}}}}
+`,
+		"index.yaml":  "Thing: {$ref: 'models.yaml#/Thing'}\n",
+		"models.yaml": "Thing: {type: object, properties: {part: {$ref: '#/Part'}}}\nPart: {type: string, description: Part}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(directory, name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	document, err := CompileFile(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := filepath.EvalSymlinks(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	index, models := filepath.Join(resolved, "index.yaml"), filepath.Join(resolved, "models.yaml")
+	for pointer, want := range map[string][2]ir.SourceLocation{
+		"#/components/schemas/Thing": {
+			{Source: models, Pointer: "#/Thing"}, {Source: index, Pointer: "#/Thing/$ref"},
+		},
+		"#/components/schemas/Thing__models/type": {
+			{Source: models, Pointer: "#/Thing/type"}, {Source: index, Pointer: "#/Thing/$ref"},
+		},
+		"#/components/schemas/Part/description": {
+			{Source: models, Pointer: "#/Part/description"}, {Source: models, Pointer: "#/Thing/properties/part/$ref"},
+		},
+		// A pointer through references reaches the component behind them.
+		"#/paths/~1b/get/responses/200/content/application~1json/schema/properties/part": {
+			{Source: models, Pointer: "#/Thing/properties/part"}, {Source: index, Pointer: "#/Thing/$ref"},
+		},
+	} {
+		value, found := document.LookupProvenance(pointer)
+		if !found || len(value.Related) != 1 || value.Primary != want[0] || value.Related[0] != want[1] {
+			t.Errorf("%s = %#v, want %#v", pointer, value, want)
+		}
 	}
 }
 

@@ -184,10 +184,6 @@ func compilePreparedInputValue(source inputSource, sourceMetadata, data []byte, 
 		}
 		return document, nil
 	}
-	bundleData, err := referenceState.opaqueReferences.data(value, data)
-	if err != nil {
-		return nil, phaseError(diagnostic.PhaseReferences, err)
-	}
 
 	var fileFilter []string
 	if !project && source.fileBase != "" {
@@ -206,6 +202,25 @@ func compilePreparedInputValue(source inputSource, sourceMetadata, data []byte, 
 			options.metrics.FileFilter = append([]string(nil), fileFilter...)
 		}
 	}
+	aliases, err := newReferenceAliasView(source, value, fileFilter, options.sourceCache, options.compatibilitySession, remoteResolver)
+	if err != nil {
+		return nil, phaseError(diagnostic.PhaseReferences, fmt.Errorf("resolve OpenAPI references: %w", err))
+	}
+	bundleValue := value
+	if rewritten, changed := aliases.rootDocument(); changed {
+		bundleValue = rewritten
+		data, err = json.Marshal(rewritten)
+		if err != nil {
+			return nil, phaseError(diagnostic.PhaseReferences, fmt.Errorf("encode OpenAPI reference aliases: %w", err))
+		}
+	}
+	bundleData, err := referenceState.opaqueReferences.data(bundleValue, data)
+	if err != nil {
+		return nil, phaseError(diagnostic.PhaseReferences, err)
+	}
+	if remoteResolver != nil {
+		remoteResolver.aliases = aliases
+	}
 	bundlerConfiguration := &datamodel.DocumentConfiguration{
 		// Expected findings are returned as structured compiler diagnostics.
 		// Library-owned logs must not write to the caller's output streams.
@@ -216,9 +231,13 @@ func compilePreparedInputValue(source inputSource, sourceMetadata, data []byte, 
 		AllowRemoteReferences:  remoteResolver != nil,
 		FileFilter:             fileFilter,
 		SkipMetadataCollection: true,
+		// The library follows every path between schemas, which grows
+		// exponentially. The alias view already rejects reference-only cycles
+		// and missing targets.
+		SkipCircularReferenceCheck: true,
 	}
 	if source.fileBase != "" && hasLocalReferenceDependencies(source, fileFilter) {
-		localFS, err := newReferenceSourceFS(source.fileBase, fileFilter, options.sourceCache, options.compatibilitySession, referenceState.opaqueReferences)
+		localFS, err := newReferenceSourceFS(source.fileBase, fileFilter, options.sourceCache, options.compatibilitySession, referenceState.opaqueReferences, aliases)
 		if err != nil {
 			return nil, phaseError(diagnostic.PhaseReferences, err)
 		}

@@ -3,6 +3,7 @@ package sdkgen
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -29,17 +30,12 @@ type referenceSourceFS struct {
 	indexing  sync.Map
 }
 
-type referenceIndexState struct {
-	done chan struct{}
-	err  error
-}
-
 type referenceFSFile struct {
 	data []byte
 	info referenceFSInfo
 }
 
-func newReferenceSourceFS(root string, filters []string, cache *decodedSourceCache, session *compatibilitySession, opaqueReferences *opaqueReferenceEscaper) (*referenceSourceFS, error) {
+func newReferenceSourceFS(root string, filters []string, cache *decodedSourceCache, session *compatibilitySession, opaqueReferences *opaqueReferenceEscaper, aliases *referenceAliasView) (*referenceSourceFS, error) {
 	result := &referenceSourceFS{
 		files: make(map[string]referenceFSFile),
 		dirs:  map[string][]fs.DirEntry{".": {}},
@@ -65,6 +61,13 @@ func newReferenceSourceFS(root string, filters []string, cache *decodedSourceCac
 		effective, err := session.effectiveSource(resolved, source, session.sourceContext(resolved))
 		if err != nil {
 			return nil, err
+		}
+		if rewritten, changed := aliases.localDocument(resolved); changed {
+			effective.value = rewritten
+			effective.data, err = json.Marshal(rewritten)
+			if err != nil {
+				return nil, fmt.Errorf("encode OpenAPI reference aliases %s: %w", resolved, err)
+			}
 		}
 		referenceData, err := opaqueReferences.data(effective.value, effective.data, session.sourceContext(resolved))
 		if err != nil {
@@ -160,40 +163,25 @@ func (filesystem *referenceSourceFS) OpenWithContext(ctx context.Context, name s
 		return opened, nil
 	}
 	fullPath := file.GetFullPath()
-	stateValue, loaded := filesystem.indexing.LoadOrStore(fullPath, &referenceIndexState{done: make(chan struct{})})
-	state := stateValue.(*referenceIndexState)
-	if loaded {
-		if libopenapiindex.IsFileBeingIndexed(ctx, fullPath) {
-			return file, nil
-		}
-		select {
-		case <-state.done:
-			if state.err != nil {
-				return nil, state.err
-			}
-			return file, nil
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
+	// Finding a reference needs the parsed file, not its finished index. Waiting
+	// for the first caller would deadlock files that refer to each other.
+	if _, claimed := filesystem.indexing.LoadOrStore(fullPath, struct{}{}); claimed {
+		return file, nil
 	}
-	defer close(state.done)
 
 	if file.GetIndex() == nil {
 		config := filesystem.rolodex.GetConfig()
 		if config == nil {
-			state.err = fmt.Errorf("OpenAPI reference rolodex has no index configuration")
-			return nil, state.err
+			return nil, fmt.Errorf("OpenAPI reference rolodex has no index configuration")
 		}
 		copied := *config
 		copied.SpecAbsolutePath = fullPath
 		copied.AvoidBuildIndex = true
 		copied.SpecInfo = nil
 		copied.Rolodex = filesystem.rolodex
-		indexingCtx := libopenapiindex.AddIndexingFile(ctx, fullPath)
-		idx, indexErr := file.IndexWithContext(indexingCtx, &copied)
-		if indexErr != nil {
-			state.err = indexErr
-			return nil, state.err
+		idx, err := file.IndexWithContext(ctx, &copied)
+		if err != nil {
+			return nil, err
 		}
 		if idx != nil {
 			libopenapiindex.NewResolver(idx)
