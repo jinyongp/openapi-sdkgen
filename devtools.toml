@@ -73,6 +73,9 @@ exec = ['bash', 'scripts/dev/go.sh', 'mod-verify']
 [commands."race:dev"]
 exec = ['bash', '-c', 'exec fnm exec --using "$(cat .node-version)" bash "$@"', 'sdkgen', 'scripts/dev/go.sh', 'race']
 
+[commands."staticcheck:dev"]
+exec = ['bash', 'scripts/dev/go.sh', 'staticcheck']
+
 [commands."test:dev"]
 exec = ['bash', '-c', 'exec fnm exec --using "$(cat .node-version)" bash "$@"', 'sdkgen', 'scripts/dev/go.sh', 'test']
 inject = true

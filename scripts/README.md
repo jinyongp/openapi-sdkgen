@@ -98,7 +98,10 @@ CI suite boundaries follow execution cost and dependencies rather than directory
 count. Each suite runs its necessary checks once. Mutable outputs belong to one
 execution; only prepared artifacts with matching inputs can be shared for reads.
 `ci:dev go-core` owns source checks, tests outside the two generator packages,
-and the Go generation-check integration. `ci:dev go-consumers SHARD COUNT`
+and the Go generation-check integration. Its source checks include `staticcheck:dev`,
+which reports defects and unused code in the generator, then defects in Go SDKs
+generated from inputs that together emit every runtime template. The first run
+downloads the staticcheck version pinned in `dev/go.sh`. `ci:dev go-consumers SHARD COUNT`
 discovers runnable Go-target tests with `go test -list`, then assigns the longest
 estimated tests first to the least-loaded shard. Estimates are per-test medians
 from successful CI runs, recorded with source run links in

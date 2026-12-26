@@ -13,7 +13,7 @@ case "$suite" in
     bash "$ROOT/scripts/dev/ci.sh" go-consumers 1 1
     bash "$ROOT/scripts/dev/ci.sh" typescript-generator ;;
   go-core)
-    for check in fmt-check vet mod-tidy-check mod-verify; do bash "$ROOT/scripts/dev/go.sh" "$check"; done
+    for check in fmt-check vet staticcheck mod-tidy-check mod-verify; do bash "$ROOT/scripts/dev/go.sh" "$check"; done
     run_step 'Go core tests' python3 "$ROOT/scripts/dev/go_ci.py" core
     run_step 'Go CI partition tests' python3 -B -m unittest discover -s "$ROOT/scripts/dev" -p '*_test.py'
     bash "$ROOT/scripts/generate/go-check-test.sh" ;;
