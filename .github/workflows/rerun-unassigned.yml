@@ -1,0 +1,28 @@
+name: Rerun jobs without a runner
+
+# GitHub cancels a job when it finds no runner for it, mostly on Apple silicon.
+# Rerun only those jobs; a job that ran and failed stays failed.
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: rerun-unassigned-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+    steps:
+      - uses: releaseway/actions/rerun-unassigned@fb99ef50edd2ee9d606cc54692ba0d3cd990f908 # v0.10.0
+        with:
+          result-jobs: |
+            Validate source
