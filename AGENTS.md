@@ -90,6 +90,8 @@ Main runs only plan or tag; publication runs at the tag. `.github/releaseway.yml
 owns version-series and bump policy. Source-bound tag plans are saved as workflow
 artifacts; retries reuse the same tag for the same source and channel.
 `--resume` dispatches the workflow at the existing tag for exact npm provenance.
+`rerun-unassigned.yml` reruns CI and Release jobs that GitHub cancelled without a
+runner, up to the fourth attempt; other failures need a manual decision.
 Releaseway standard generates GitHub release notes. Add breaking-change and
 migration explanations there; retries preserve published release bodies.
 
